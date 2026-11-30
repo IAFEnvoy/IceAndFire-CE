@@ -1,16 +1,6 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "iceandfire:item/template_spawn_egg",
-    "tints": [
-      {
-        "type": "minecraft:constant",
-        "value": 9145208
-      },
-      {
-        "type": "minecraft:constant",
-        "value": 3028779
-      }
-    ]
+    "model": "iceandfire:item/spawn_egg_hydra"
   }
 }

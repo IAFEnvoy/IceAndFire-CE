@@ -43,7 +43,8 @@ sourceSets.main.java {
 // Opt-in integration tests use the target game's registries and an isolated test world.
 if (providers.gradleProperty('auditRegression').isPresent() || providers.gradleProperty('auditClientRegression').isPresent()
         || providers.gradleProperty('issue292Regression').isPresent() || providers.gradleProperty('issue285Regression').isPresent()
-        || providers.gradleProperty('issue300Regression').isPresent() || providers.gradleProperty('corpseRegression').isPresent()) {
+        || providers.gradleProperty('issue300Regression').isPresent() || providers.gradleProperty('corpseRegression').isPresent()
+        || providers.gradleProperty('spawnEggPreview').isPresent()) {
     sourceSets.main.java.srcDir 'src/regression/java'
     sourceSets.main.resources.srcDir 'src/regression/resources'
     // Opt-in test fixtures replace this tag with vanilla gravel plus test-only members.
@@ -87,6 +88,12 @@ neoForge {
     runs {
         client {
             client()
+
+            if (providers.gradleProperty('spawnEggPreview').isPresent()) {
+                gameDirectory = project.file('build/spawn-egg-runtime')
+                systemProperty 'iceandfire.spawnEggPreview', 'true'
+                programArguments.addAll '--width', '1440', '--height', '1000'
+            }
 
             if (providers.gradleProperty('corpseRegression').isPresent()) {
                 gameDirectory = project.file('build/corpse-client-runtime')

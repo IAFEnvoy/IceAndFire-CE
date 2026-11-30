@@ -1,16 +1,6 @@
 {
   "model": {
     "type": "minecraft:model",
-    "model": "iceandfire:item/template_spawn_egg",
-    "tints": [
-      {
-        "type": "minecraft:constant",
-        "value": 12185016
-      },
-      {
-        "type": "minecraft:constant",
-        "value": 7582326
-      }
-    ]
+    "model": "iceandfire:item/spawn_egg_ghost"
   }
 }
