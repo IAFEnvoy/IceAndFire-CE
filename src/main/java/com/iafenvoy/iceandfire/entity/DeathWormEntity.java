@@ -270,6 +270,20 @@ public class DeathWormEntity extends TamableAnimal implements ISyncMount, ICusto
     protected void checkFallDamage(double y, boolean onGroundIn, BlockState state, BlockPos pos) {
     }
 
+    @Override
+    protected void dropFromLootTable(ServerLevel level, DamageSource source, boolean hitByPlayer) {
+        // Mob.getLootTable is final in 26.1.2, so the old selector is not a loot hook.
+        // Keep explicitly assigned custom tables and use the variant only for the default.
+        if (this.getLootTable().equals(this.getType().getDefaultLootTable())) {
+            ResourceKey<LootTable> selected = this.getDefaultLootTable();
+            if (selected != null) {
+                this.dropFromLootTable(level, source, hitByPlayer, selected);
+                return;
+            }
+        }
+        super.dropFromLootTable(level, source, hitByPlayer);
+    }
+
     protected ResourceKey<LootTable> getDefaultLootTable() {
         return switch (this.getVariant()) {
             case 0 -> ResourceKey.create(Registries.LOOT_TABLE, this.getAgeScale() > 3 ? TAN_GIANT_LOOT : TAN_LOOT);
