@@ -79,6 +79,11 @@ public final class IssueRegressionTests {
 
     private static final BlockPos POS = new BlockPos(3, 2, 3);
 
+    public static void deathWormDropsUseVariantTables(GameTestHelper helper) {
+        DeathWormLootRegression.run(helper.getLevel());
+        helper.succeed();
+    }
+
     public static void hydraHeartCuriosHonorsHealthBracketsAndDuration(GameTestHelper helper) {
         var config = com.iafenvoy.iceandfire.config.IafCommonConfig.INSTANCE.tools;
         boolean originalNerfed = config.hydraHeartNerfedBrackets.getValue();
