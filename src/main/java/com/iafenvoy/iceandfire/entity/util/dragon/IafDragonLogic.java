@@ -5,7 +5,6 @@ import com.iafenvoy.iceandfire.config.IafCommonConfig;
 import com.iafenvoy.iceandfire.entity.DragonBaseEntity;
 import com.iafenvoy.iceandfire.entity.DreadQueenEntity;
 import com.iafenvoy.iceandfire.registry.IafSounds;
-import net.minecraft.core.Vec3i;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -51,8 +50,6 @@ public class IafDragonLogic {
             this.dragon.setInSittingPose(false);
         if (this.dragon.isOrderedToSit() && this.dragon.getControllingPassenger() != null)
             this.dragon.setOrderedToSit(false);
-        if (this.dragon.blockBreakCounter <= 0)
-            this.dragon.blockBreakCounter = IafCommonConfig.INSTANCE.dragon.breakBlockCooldown.getValue();
         this.dragon.updateBurnTarget();
         if (this.dragon.isOrderedToSit()) {
             if (this.dragon.getCommand() != 1 || this.dragon.getControllingPassenger() != null)
@@ -65,9 +62,6 @@ public class IafDragonLogic {
             this.dragon.getNavigation().stop();
         if (this.dragon.isInLove())
             this.dragon.level().broadcastEntityEvent(this.dragon, (byte) 18);
-        if (new Vec3i((int) this.dragon.xo, (int) this.dragon.yo, (int) this.dragon.zo).distSqr(this.dragon.blockPosition()) <= 0.5)
-            this.dragon.ticksStill++;
-        else this.dragon.ticksStill = 0;
         if (this.dragon.getControllingPassenger() == null && this.dragon.isTackling() && !this.dragon.isFlying() && this.dragon.onGround()) {
             this.dragon.tacklingTicks++;
             if (this.dragon.tacklingTicks == 40) {

@@ -1,5 +1,6 @@
 package com.iafenvoy.iceandfire.regression;
 
+import com.iafenvoy.iceandfire.entity.DragonBaseEntity;
 import com.iafenvoy.iceandfire.entity.*;
 import com.iafenvoy.iceandfire.entity.pathfinding.DeathWormNodeMaker;
 import com.iafenvoy.iceandfire.entity.util.StymphalianBirdFlock;
@@ -21,6 +22,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.inventory.SimpleContainerData;
 import net.minecraft.world.item.ItemStack;
@@ -29,7 +31,10 @@ import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.PathNavigationRegion;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.pathfinder.Node;
+import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.level.pathfinder.PathType;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -46,6 +51,107 @@ public final class IssueRegressionTests {
     }
 
     private static final BlockPos POS = new BlockPos(3, 2, 3);
+
+    @GameTest(template = "regression_empty")
+    public static void wanderingDragonLeavesRoostBlocksIntact(GameTestHelper helper) {
+        var dragon = dragonFacingObstruction(helper);
+        helper.setBlock(POS, Blocks.STONE);
+        dragon.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.STEP_HEIGHT).setBaseValue(0);
+        helper.setBlock(POS.north(2), Blocks.STONE);
+        dragon.move(MoverType.SELF, Vec3.ZERO);
+        dragon.move(MoverType.SELF, new Vec3(0.75, 0, 0));
+        helper.assertTrue(dragon.horizontalCollision, "The wandering dragon must reach the obstacle");
+        helper.assertBlockPresent(Blocks.STONE, POS);
+        helper.assertBlockPresent(Blocks.STONE, POS.north(2));
+        dragon.discard();
+        helper.succeed();
+    }
+
+    @GameTest(template = "regression_empty")
+    public static void pursuingDragonBreaksOnlyTheBlockInItsWay(GameTestHelper helper) {
+        var dragon = dragonFacingObstruction(helper);
+        var target = helper.spawnWithNoFreeWill(EntityType.PIG, POS.east(2));
+        dragon.setTarget(target);
+        helper.setBlock(POS, Blocks.STONE);
+        dragon.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.STEP_HEIGHT).setBaseValue(0);
+        helper.setBlock(POS.north(2), Blocks.STONE);
+        dragon.move(MoverType.SELF, new Vec3(0, 0, 0.25));
+        helper.assertBlockPresent(Blocks.STONE, POS);
+        dragon.move(MoverType.SELF, new Vec3(0.75, 0, 0));
+        helper.assertTrue(dragon.horizontalCollision, "The chasing dragon must reach the obstacle");
+        helper.assertBlockPresent(Blocks.AIR, POS);
+        helper.assertBlockPresent(Blocks.STONE, POS.north(2));
+        target.discard();
+        dragon.discard();
+        helper.succeed();
+    }
+
+    @GameTest(template = "regression_empty")
+    public static void riddenDragonCanClearAForwardObstacle(GameTestHelper helper) {
+        var dragon = dragonFacingObstruction(helper);
+        var rider = helper.makeMockPlayer(GameType.SURVIVAL);
+        dragon.setTame(true, false);
+        dragon.setOwnerUUID(rider.getUUID());
+        helper.assertTrue(rider.startRiding(dragon, true) && dragon.getControllingPassenger() == rider,
+                "The player must control the dragon");
+        helper.setBlock(POS, Blocks.STONE);
+        dragon.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.STEP_HEIGHT).setBaseValue(0);
+        // The client stops at the wall and sends no blocked displacement. The server still receives forward input.
+        BlockPos wall = helper.absolutePos(POS);
+        dragon.setPos(wall.getX() - dragon.getBbWidth() / 2 - 0.01, wall.getY(), wall.getZ() + 0.5);
+        rider.setYRot(-90);
+        rider.zza = 1;
+        dragon.updateRider();
+        helper.assertBlockPresent(Blocks.AIR, POS);
+        dragon.discard();
+        helper.succeed();
+    }
+
+    @GameTest(template = "regression_empty")
+    public static void pursuingDragonDoesNotBreakAChestThatBlocksMovement(GameTestHelper helper) {
+        var dragon = dragonFacingObstruction(helper);
+        var target = helper.spawnWithNoFreeWill(EntityType.PIG, POS.east(2));
+        dragon.setTarget(target);
+        helper.setBlock(POS, Blocks.CHEST);
+        helper.assertTrue(helper.getBlockState(POS).is(com.iafenvoy.iceandfire.registry.tag.IafBlockTags.DRAGON_BLOCK_BREAK_BLACKLIST),
+                "The roost chest must be in the dragon block-break blacklist");
+        dragon.move(MoverType.SELF, new Vec3(0.75, 0, 0));
+        helper.assertTrue(dragon.horizontalCollision, "The chest must block movement");
+        helper.assertBlockPresent(Blocks.CHEST, POS);
+        target.discard();
+        dragon.discard();
+        helper.succeed();
+    }
+
+    @GameTest(template = "regression_empty", timeoutTicks = 110)
+    public static void stuckDragonRequiresAContinuouslyBlockedPath(GameTestHelper helper) {
+        var dragon = dragonFacingObstruction(helper);
+        dragon.setNoGravity(true);
+        helper.setBlock(POS, Blocks.STONE);
+        dragon.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.STEP_HEIGHT).setBaseValue(0);
+        BlockPos destination = helper.absolutePos(POS.east(3));
+        Path path = new Path(java.util.List.of(new Node(destination.getX(), destination.getY(), destination.getZ())), destination, true);
+        helper.assertTrue(dragon.getNavigation().moveTo(path, 1), "The dragon must have an active path");
+        helper.onEachTick(() -> {
+            dragon.move(MoverType.SELF, new Vec3(0.75, 0, 0));
+            dragon.setNoGravity(true);
+            if (helper.getTick() < 80) {
+                helper.assertBlockPresent(Blocks.STONE, POS);
+            } else if (helper.getBlockState(POS).isAir()) {
+                dragon.discard();
+                helper.succeed();
+            }
+        });
+    }
+
+    private static DragonBaseEntity dragonFacingObstruction(GameTestHelper helper) {
+        var dragon = helper.spawnWithNoFreeWill(IafEntities.FIRE_DRAGON.get(), POS.west(2));
+        dragon.growDragon(60);
+        dragon.refreshDimensions();
+        BlockPos wall = helper.absolutePos(POS);
+        dragon.setPos(wall.getX() - dragon.getBbWidth() / 2 - 0.25, wall.getY(), wall.getZ() + 0.5);
+        return dragon;
+    }
 
     @GameTest(template = "regression_empty")
     public static void birdFlightSurvivesAnEmptyFlock(GameTestHelper helper) throws Exception {
