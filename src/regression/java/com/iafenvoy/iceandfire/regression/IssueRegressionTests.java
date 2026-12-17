@@ -14,6 +14,7 @@ import com.iafenvoy.iceandfire.world.DragonPosWorldData;
 import com.iafenvoy.iceandfire.world.DragonSummoning;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -21,7 +22,10 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.LoomMenu;
 import net.minecraft.world.inventory.SimpleContainerData;
+import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.Ingredient;
@@ -78,6 +82,46 @@ public final class IssueRegressionTests {
     }
 
     private static final BlockPos POS = new BlockPos(3, 2, 3);
+
+    public static void loomAppliesIceAndFireBannerPatterns(GameTestHelper helper) {
+        var player = helper.makeMockPlayer(GameType.SURVIVAL);
+        var patternItems = BuiltInRegistries.ITEM.entrySet().stream()
+                .filter(entry -> entry.getKey().identifier().getNamespace().equals("iceandfire")
+                        && entry.getKey().identifier().getPath().startsWith("banner_pattern_"))
+                .toList();
+        helper.assertTrue(!patternItems.isEmpty(), "No Ice and Fire banner pattern items registered");
+        LoomMenu vanillaLoom = new LoomMenu(0, player.getInventory());
+        helper.assertTrue(vanillaLoom.getPatternSlot().mayPlace(new ItemStack(Items.CREEPER_BANNER_PATTERN)),
+                "Loom rejected a vanilla pattern after merging tags");
+        for (var entry : patternItems) {
+            var id = entry.getKey().identifier();
+            ItemStack patternItem = entry.getValue().getDefaultInstance();
+            LoomMenu loom = new LoomMenu(0, player.getInventory());
+            loom.getBannerSlot().set(new ItemStack(Items.WHITE_BANNER));
+            loom.getDyeSlot().set(new ItemStack(Items.RED_DYE));
+
+            loom.setCarried(patternItem.copy());
+            loom.clicked(loom.getPatternSlot().index, 0, ContainerInput.PICKUP, player);
+            helper.assertTrue(loom.getPatternSlot().getItem().is(entry.getValue()) && loom.getCarried().isEmpty(),
+                    "Loom rejected manual placement for " + id);
+            loom.getPatternSlot().set(ItemStack.EMPTY);
+
+            int firstInventorySlot = 4;
+            loom.getSlot(firstInventorySlot).set(patternItem);
+            loom.clicked(firstInventorySlot, 0, ContainerInput.QUICK_MOVE, player);
+            helper.assertTrue(loom.getPatternSlot().getItem().is(entry.getValue()) && !loom.getSlot(firstInventorySlot).hasItem(),
+                    "Loom rejected shift-click for " + id);
+
+            var patternId = id.withPath(id.getPath().substring("banner_pattern_".length()));
+            helper.assertTrue(loom.clickMenuButton(player, 0), "Loom offered no pattern for " + id);
+            var result = loom.getResultSlot().getItem().get(DataComponents.BANNER_PATTERNS);
+            helper.assertTrue(result != null && result.layers().size() == 1
+                            && result.layers().getFirst().pattern().is(patternId)
+                            && result.layers().getFirst().color() == DyeColor.RED,
+                    "Loom produced the wrong banner for " + id);
+        }
+        helper.succeed();
+    }
 
     public static void deathWormDropsUseVariantTables(GameTestHelper helper) {
         DeathWormLootRegression.run(helper.getLevel());
