@@ -89,6 +89,19 @@ public final class IssueRegressionTests {
 
     private static final BlockPos POS = new BlockPos(3, 2, 3);
 
+    public static void lightningDragonsteelArmorUsesLightningIngots(GameTestHelper helper) {
+        ItemStack lightningIngot = new ItemStack(IafItems.DRAGONSTEEL_LIGHTNING_INGOT.get());
+        ItemStack iceIngot = new ItemStack(IafItems.DRAGONSTEEL_ICE_INGOT.get());
+        for (var item : java.util.List.of(IafItems.DRAGONSTEEL_LIGHTNING_HELMET, IafItems.DRAGONSTEEL_LIGHTNING_CHESTPLATE,
+                IafItems.DRAGONSTEEL_LIGHTNING_LEGGINGS, IafItems.DRAGONSTEEL_LIGHTNING_BOOTS)) {
+            ItemStack armor = new ItemStack(item.get());
+            armor.setDamageValue(10);
+            helper.assertTrue(armor.isValidRepairItem(lightningIngot), "Lightning ingot rejected by " + armor);
+            helper.assertTrue(!armor.isValidRepairItem(iceIngot), "Ice ingot accepted by " + armor);
+        }
+        helper.succeed();
+    }
+
     public static void loomAppliesIceAndFireBannerPatterns(GameTestHelper helper) {
         var player = helper.makeMockPlayer(GameType.SURVIVAL);
         var patternItems = BuiltInRegistries.ITEM.entrySet().stream()
