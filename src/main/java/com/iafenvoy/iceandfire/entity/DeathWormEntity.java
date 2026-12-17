@@ -272,9 +272,8 @@ public class DeathWormEntity extends TamableAnimal implements ISyncMount, ICusto
 
     @Override
     protected void dropFromLootTable(ServerLevel level, DamageSource source, boolean hitByPlayer) {
-        // Mob.getLootTable is final in 26.1.2, so the old selector is not a loot hook.
-        // Keep explicitly assigned custom tables and use the variant only for the default.
-        if (this.getLootTable().equals(this.getType().getDefaultLootTable())) {
+        // Check the stored override so an explicit table can use the same key as the type default.
+        if (this.lootTable.isEmpty()) {
             ResourceKey<LootTable> selected = this.getDefaultLootTable();
             if (selected != null) {
                 this.dropFromLootTable(level, source, hitByPlayer, selected);
