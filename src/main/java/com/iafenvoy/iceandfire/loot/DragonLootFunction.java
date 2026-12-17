@@ -1,6 +1,5 @@
 package com.iafenvoy.iceandfire.loot;
 
-import com.iafenvoy.iceandfire.data.DragonColor;
 import com.iafenvoy.iceandfire.entity.DragonBaseEntity;
 import com.iafenvoy.iceandfire.item.DragonEggItem;
 import com.iafenvoy.iceandfire.item.DragonFleshItem;
@@ -34,13 +33,13 @@ public class DragonLootFunction extends LootItemConditionalFunction {
                 return stack;
             } else if (stack.getItem() instanceof DragonScalesItem) {
                 stack.setCount(dragon.getAgeInDays() / 25 + dragon.getRandom().nextInt(1 + (dragon.getAgeInDays() / 5)));
-                return new ItemStack(DragonColor.getById(dragon.getVariant()).getScaleItem(), stack.getCount());
+                return new ItemStack(dragon.getDragonColor().getScaleItem(), stack.getCount());
             } else if (stack.getItem() instanceof DragonEggItem) {
                 if (dragon.isMature())
-                    return new ItemStack(DragonColor.getById(dragon.getVariant()).getEggItem(), stack.getCount());
+                    return new ItemStack(dragon.getDragonColor().getEggItem(), stack.getCount());
                 else {
                     stack.setCount(1 + dragon.getRandom().nextInt(1 + (dragon.getAgeInDays() / 5)));
-                    return new ItemStack(DragonColor.getById(dragon.getVariant()).getScaleItem(), stack.getCount());
+                    return new ItemStack(dragon.getDragonColor().getScaleItem(), stack.getCount());
                 }
             } else if (stack.getItem() instanceof DragonFleshItem)
                 return new ItemStack(dragon.getFleshItem(), 1 + dragon.getRandom().nextInt(1 + (dragon.getAgeInDays() / 25)));

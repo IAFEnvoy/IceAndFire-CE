@@ -17,9 +17,14 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.IntTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.inventory.ContainerInput;
@@ -33,6 +38,7 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.PathNavigationRegion;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.pathfinder.PathType;
+import net.minecraft.world.level.storage.TagValueInput;
 
 @net.neoforged.fml.common.EventBusSubscriber
 public final class IssueRegressionTests {
@@ -121,6 +127,36 @@ public final class IssueRegressionTests {
                     "Loom produced the wrong banner for " + id);
         }
         helper.succeed();
+    }
+
+    public static void dragonVariantsLoadWithSpeciesDefaults(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var lightning = IafEntities.LIGHTNING_DRAGON.get().create(level, EntitySpawnReason.COMMAND);
+        var ice = IafEntities.ICE_DRAGON.get().create(level, EntitySpawnReason.COMMAND);
+        var fire = IafEntities.FIRE_DRAGON.get().create(level, EntitySpawnReason.COMMAND);
+        helper.assertTrue(lightning.getVariant().equals("electric") && ice.getVariant().equals("blue")
+                && fire.getVariant().equals("red"), "New dragons must start with their species' colors");
+        assertSavedDragonVariant(helper, lightning, null, "electric");
+        assertSavedDragonVariant(helper, lightning, IntTag.valueOf(2), "copper");
+        assertSavedDragonVariant(helper, lightning, IntTag.valueOf(-1), "electric");
+        assertSavedDragonVariant(helper, lightning, IntTag.valueOf(99), "electric");
+        assertSavedDragonVariant(helper, lightning, StringTag.valueOf(""), "electric");
+        assertSavedDragonVariant(helper, lightning, StringTag.valueOf("bad color"), "electric");
+        assertSavedDragonVariant(helper, lightning, StringTag.valueOf("removed_color"), "electric");
+        assertSavedDragonVariant(helper, lightning, StringTag.valueOf("red"), "electric");
+        assertSavedDragonVariant(helper, lightning, StringTag.valueOf("iceandfire:black"), "black");
+        assertSavedDragonVariant(helper, ice, IntTag.valueOf(1), "white");
+        assertSavedDragonVariant(helper, fire, IntTag.valueOf(3), "gray");
+        helper.succeed();
+    }
+
+    private static void assertSavedDragonVariant(GameTestHelper helper, DragonBaseEntity dragon, Tag variant, String expected) {
+        CompoundTag tag = new CompoundTag();
+        if (variant != null) tag.put("Variant", variant);
+        dragon.load(TagValueInput.create(ProblemReporter.DISCARDING, helper.getLevel().registryAccess(), tag));
+        helper.assertTrue(dragon.getDragonColor().getName().equals(expected)
+                        && (dragon.getVariant().equals(expected) || dragon.getVariant().equals("iceandfire:" + expected)),
+                "Expected color " + expected + " for saved Variant=" + variant + ", got " + dragon.getVariant());
     }
 
     public static void deathWormDropsUseVariantTables(GameTestHelper helper) {

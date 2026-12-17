@@ -252,6 +252,7 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
     public DragonBaseEntity(EntityType<? extends DragonBaseEntity> t, Level world, DragonType type, double minimumDamage, double maximumDamage, double minimumHealth, double maximumHealth, double minimumSpeed, double maximumSpeed) {
         super(t, world);
         this.dragonType = type;
+        this.setVariant(this.dragonType.colors().getFirst().getName());
         this.minimumDamage = minimumDamage;
         this.maximumDamage = maximumDamage;
         this.minimumHealth = minimumHealth;
@@ -856,7 +857,12 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
         this.setHunger(input.getIntOr("Hunger", 0));
         this.setAgeInTicks(input.getIntOr("AgeTicks", 0));
         this.setGender(input.getBooleanOr("Gender", false));
-        this.setVariant(input.getStringOr("Variant", ""));
+        // Old saves used an index into the species' colors instead of a name.
+        List<DragonColor> colors = this.dragonType.colors();
+        int colorIndex = input.getIntOr("Variant", 0);
+        String legacyColor = colorIndex >= 0 && colorIndex < colors.size()
+                ? colors.get(colorIndex).getName() : colors.getFirst().getName();
+        this.setVariant(input.getStringOr("Variant", legacyColor));
         this.setInSittingPose(input.getBooleanOr("Sleeping", false));
         this.setTame(input.getBooleanOr("TamedDragon", false), true);
         this.setBreathingFire(input.getBooleanOr("FireBreathing", false));
@@ -979,8 +985,20 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
         return this.entityData.get(VARIANT);
     }
 
+    private DragonColor findVariantColor(String variant) {
+        return DragonColor.findById(variant)
+                .filter(color -> color.getType() == this.dragonType)
+                .orElse(null);
+    }
+
+    public DragonColor getDragonColor() {
+        DragonColor color = this.findVariantColor(this.getVariant());
+        return color == null ? this.dragonType.colors().getFirst() : color;
+    }
+
     public void setVariant(String variant) {
-        this.entityData.set(VARIANT, variant);
+        this.entityData.set(VARIANT, this.findVariantColor(variant) != null
+                ? variant : this.dragonType.colors().getFirst().getName());
     }
 
     public int getAgeInDays() {
@@ -1172,7 +1190,7 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
             if (this.isOwnedBy(player)) {
                 if (stack.is(Items.BRUSH) && IafCommonConfig.INSTANCE.dragon.enableBrushDragonScales.getValue() && this.getDragonStage() >= 3 && this.brushedTime < this.getDragonStage() * IafCommonConfig.INSTANCE.dragon.brushTimesMul.getValue()) {
                     if (this.level() instanceof ServerLevel serverWorld) {
-                        DragonColor color = DragonColor.getById(this.getVariant());
+                        DragonColor color = this.getDragonColor();
                         Vec3 pos = this.position();
                         EntityUtil.item(serverWorld, pos.x, pos.y, pos.z, new ItemStack(color.getScaleItem(), new Random().nextInt(IafCommonConfig.INSTANCE.dragon.maxBrushScalesDropPerTime.getValue()) + 1), 0);
                     }
