@@ -474,6 +474,20 @@ public final class IssueRegressionTests {
     }
 
     @GameTest(template = "regression_empty")
+    public static void lightningDragonsteelArmorUsesLightningIngots(GameTestHelper helper) {
+        ItemStack lightningIngot = new ItemStack(IafItems.DRAGONSTEEL_LIGHTNING_INGOT.get());
+        ItemStack iceIngot = new ItemStack(IafItems.DRAGONSTEEL_ICE_INGOT.get());
+        for (var item : java.util.List.of(IafItems.DRAGONSTEEL_LIGHTNING_HELMET, IafItems.DRAGONSTEEL_LIGHTNING_CHESTPLATE,
+                IafItems.DRAGONSTEEL_LIGHTNING_LEGGINGS, IafItems.DRAGONSTEEL_LIGHTNING_BOOTS)) {
+            ItemStack armor = new ItemStack(item.get());
+            armor.setDamageValue(10);
+            helper.assertTrue(armor.getItem().isValidRepairItem(armor, lightningIngot), "Lightning ingot rejected by " + armor);
+            helper.assertTrue(!armor.getItem().isValidRepairItem(armor, iceIngot), "Ice ingot accepted by " + armor);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "regression_empty")
     public static void wormChecksTheWholeVolume(GameTestHelper helper) throws Exception {
         var mob = helper.spawnWithNoFreeWill(EntityType.ZOMBIE, new BlockPos(1, 2, 1));
         BlockPos origin = helper.absolutePos(POS);

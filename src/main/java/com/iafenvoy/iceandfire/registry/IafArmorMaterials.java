@@ -76,7 +76,7 @@ public final class IafArmorMaterials {
             SoundEvents.ARMOR_EQUIP_DIAMOND,
             IafCommonConfig.INSTANCE.armors.dragonsteelArmorToughness.getValue().floatValue(),
             IafCommonConfig.INSTANCE.armors.dragonsteelArmorKnockbackResistance.getValue().floatValue(),
-            new MemorizeSupplier<>(() -> Ingredient.of(IafItems.DRAGONSTEEL_ICE_INGOT.get()))
+            new MemorizeSupplier<>(() -> Ingredient.of(IafItems.DRAGONSTEEL_LIGHTNING_INGOT.get()))
     );
 
     private static int[] protection(List<Integer> configured, int[] fallback) {
