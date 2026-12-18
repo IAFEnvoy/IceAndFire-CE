@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "a",
+    "x",
+    "x"
+  ],
+  "key": {
+    "x": "iceandfire:dragonsteel_lightning_ingot",
+    "a": "#iceandfire:dragon_skulls"
+  },
+  "result": {
+    "id": "iceandfire:legendary_dragon_seeker",
+    "count": 1
+  }
+}

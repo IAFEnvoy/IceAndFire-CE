@@ -35,6 +35,11 @@ public class IafCommonConfig extends AutoInitConfigContainer {
     public final WorldGenConfig worldGen = new WorldGenConfig();
     public final Misc misc = new Misc();
 
+    public final SeekerConfig basicSeeker = new SeekerConfig("basic", 100, 200, 0.12, 0.8, 200, 1.5, 0.05, 0.05, 0.5, 0.8, true, true);
+    public final SeekerConfig epicSeeker = new SeekerConfig("epic", 150, 225, 0.08, 0.9, 125, 1.5, 0.05, 0.4, 0.5, 0.8, true, false);
+    public final SeekerConfig legendarySeeker = new SeekerConfig("legendary", 200, 250, 0.04, 0.95, 100, 2.5, 0.05, 0.7, 0.5, 0.8, false, false);
+    public final SeekerConfig mythicSeeker = new SeekerConfig("mythic", 500, 500, 0, 1, 0, 3.5, 0.05, 1, 0.5, 1, false, false);
+
     public IafCommonConfig() {
         super(Identifier.fromNamespaceAndPath(IceAndFire.MOD_ID, "common"), "screen.iceandfire.common.title", "./config/iceandfire/iaf-common.json");
     }
@@ -386,6 +391,56 @@ public class IafCommonConfig extends AutoInitConfigContainer {
 
         public WorldGenConfig() {
             super("worldgen", "config.iceandfire.category.worldgen");
+        }
+    }
+
+    public static class SeekerConfig extends AutoInitConfigCategoryBase {
+        public final IntegerEntry optimalDistance;
+        public final IntegerEntry maxDistance;
+        public final DoubleEntry minPingChance;
+        public final DoubleEntry maxPingChance;
+        public final IntegerEntry pingCapRadius;
+        public final DoubleEntry sigPower;
+        public final DoubleEntry minVol;
+        public final DoubleEntry maxVol;
+        public final DoubleEntry minPitch;
+        public final DoubleEntry maxPitch;
+        public final BooleanEntry detectsCorpses;
+        public final BooleanEntry detectsTame;
+
+        public SeekerConfig(String tier, int optimalDistance, int maxDistance, double minPingChance, double maxPingChance,
+                            int pingCapRadius, double sigPower, double minVol, double maxVol, double minPitch,
+                            double maxPitch, boolean detectsCorpses, boolean detectsTame) {
+            super(tier + "_dragonseeker", "config.iceandfire.category." + tier + "Seeker");
+            this.optimalDistance = IntegerEntry.builder("config.iceandfire.seeker.optimalDistance", optimalDistance).range(1, 500).key("optimalDistance").build();
+            this.maxDistance = IntegerEntry.builder("config.iceandfire.seeker.maxDistance", maxDistance).range(1, 500).key("maxDistance").build();
+            this.minPingChance = DoubleEntry.builder("config.iceandfire.seeker.minPingChance", minPingChance).range(0, 1).key("minPingChance").build();
+            this.maxPingChance = DoubleEntry.builder("config.iceandfire.seeker.maxPingChance", maxPingChance).range(0, 1).key("maxPingChance").build();
+            this.pingCapRadius = IntegerEntry.builder("config.iceandfire.seeker.pingCapRadius", pingCapRadius).range(0, 500).key("pingCapRadius").build();
+            this.sigPower = DoubleEntry.builder("config.iceandfire.seeker.sigPower", sigPower).range(1, 5).key("sigPower").build();
+            this.minVol = DoubleEntry.builder("config.iceandfire.seeker.minVol", minVol).range(0, 1).key("minVol").build();
+            this.maxVol = DoubleEntry.builder("config.iceandfire.seeker.maxVol", maxVol).range(0, 1).key("maxVol").build();
+            this.minPitch = DoubleEntry.builder("config.iceandfire.seeker.minPitch", minPitch).range(0, 1).key("minPitch").build();
+            this.maxPitch = DoubleEntry.builder("config.iceandfire.seeker.maxPitch", maxPitch).range(0, 1).key("maxPitch").build();
+            this.detectsCorpses = BooleanEntry.builder("config.iceandfire.seeker.detectsCorpses", detectsCorpses).key("detectsCorpses").build();
+            this.detectsTame = BooleanEntry.builder("config.iceandfire.seeker.detectsTame", detectsTame).key("detectsTame").build();
+
+        }
+
+        public double pingChance(double distance) {
+            return minPingChance.getValue() + signal(distance, optimalDistance.getValue()) * (maxPingChance.getValue() - minPingChance.getValue());
+        }
+
+        public float pingVolume(double distance) {
+            double strength = Math.pow(signal(distance, pingCapRadius.getValue()), sigPower.getValue());
+            return (float) (minVol.getValue() + strength * (maxVol.getValue() - minVol.getValue()));
+        }
+
+        private double signal(double distance, int cap) {
+            int max = maxDistance.getValue();
+            if (distance <= 0 || distance > max) return 0;
+            if (distance <= cap) return 1;
+            return (max - distance) / (max - cap);
         }
     }
 

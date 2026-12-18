@@ -8,6 +8,7 @@ import net.minecraft.world.item.Item;
 
 public final class IafItemTags {
     public static final TagKey<Item> SUMMON_GHOST_SWORD = create("summon_ghost_sword");
+    public static final TagKey<Item> DRAGON_STEELS = create("dragon_steels");
     public static final TagKey<Item> DRAGON_ARROWS = create("dragon_arrows");
     public static final TagKey<Item> DRAGON_BLOODS = create("dragon_bloods");
     public static final TagKey<Item> DRAGON_HEARTS = create("dragon_hearts");
