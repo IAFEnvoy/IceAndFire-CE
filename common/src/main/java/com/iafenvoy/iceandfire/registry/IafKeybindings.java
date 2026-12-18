@@ -1,7 +1,5 @@
 package com.iafenvoy.iceandfire.registry;
 
-import com.iafenvoy.iceandfire.event.ClientEvents;
-import dev.architectury.event.events.client.ClientTickEvent;
 import dev.architectury.registry.client.keymappings.KeyMappingRegistry;
 import net.minecraft.client.option.KeyBinding;
 import org.lwjgl.glfw.GLFW;
@@ -17,11 +15,5 @@ public final class IafKeybindings {
         KeyMappingRegistry.register(DRAGON_STRIKE);
         KeyMappingRegistry.register(DRAGON_DOWN);
         KeyMappingRegistry.register(DRAGON_CHANGE_VIEW);
-        ClientTickEvent.CLIENT_POST.register(client -> {
-            if (DRAGON_CHANGE_VIEW.wasPressed()) {
-                if (ClientEvents.currentView + 1 > 3) ClientEvents.currentView = 0;
-                else ClientEvents.currentView++;
-            }
-        });
     }
 }

@@ -91,6 +91,7 @@ import net.minecraft.util.Identifier;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.hit.HitResult;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.*;
@@ -123,6 +124,7 @@ public abstract class EntityDragonBase extends TameableEntity implements NamedSc
     private static final TrackedData<Boolean> MODEL_DEAD = DataTracker.registerData(EntityDragonBase.class, TrackedDataHandlerRegistry.BOOLEAN);
     private static final TrackedData<Integer> DEATH_STAGE = DataTracker.registerData(EntityDragonBase.class, TrackedDataHandlerRegistry.INTEGER);
     private static final TrackedData<Byte> CONTROL_STATE = DataTracker.registerData(EntityDragonBase.class, TrackedDataHandlerRegistry.BYTE);
+    private static final TrackedData<Boolean> HAPPY_GHAST_CONTROL = DataTracker.registerData(EntityDragonBase.class, TrackedDataHandlerRegistry.BOOLEAN);
     private static final TrackedData<Boolean> TACKLE = DataTracker.registerData(EntityDragonBase.class, TrackedDataHandlerRegistry.BOOLEAN);
     private static final TrackedData<Boolean> AGINGDISABLED = DataTracker.registerData(EntityDragonBase.class, TrackedDataHandlerRegistry.BOOLEAN);
     private static final TrackedData<Integer> COMMAND = DataTracker.registerData(EntityDragonBase.class, TrackedDataHandlerRegistry.INTEGER);
@@ -191,7 +193,7 @@ public abstract class EntityDragonBase extends TameableEntity implements NamedSc
     public IFChainBuffer pitch_buffer;
     public IFChainBuffer pitch_buffer_body;
     public ReversedBuffer turn_buffer;
-    public ChainBuffer tail_buffer;
+    public DragonTurnBuffer turnSmoothing;
     public int spacebarTicks;
     public int walkCycle;
     public BlockPos burningTarget;
@@ -264,7 +266,7 @@ public abstract class EntityDragonBase extends TameableEntity implements NamedSc
             this.pitch_buffer = new IFChainBuffer();
             this.pitch_buffer_body = new IFChainBuffer();
             this.turn_buffer = new ReversedBuffer();
-            this.tail_buffer = new ChainBuffer();
+            this.turnSmoothing = new DragonTurnBuffer();
         }
         this.legSolver = new LegSolverQuadruped(0.3F, 0.35F, 0.2F, 1.45F, 1.0F);
         this.flightManager = new IafDragonFlightManager(this);
@@ -653,6 +655,7 @@ public abstract class EntityDragonBase extends TameableEntity implements NamedSc
         this.dataTracker.startTracking(DEATH_STAGE, 0);
         this.dataTracker.startTracking(MODEL_DEAD, false);
         this.dataTracker.startTracking(CONTROL_STATE, (byte) 0);
+        this.dataTracker.startTracking(HAPPY_GHAST_CONTROL, false);
         this.dataTracker.startTracking(TACKLE, false);
         this.dataTracker.startTracking(AGINGDISABLED, false);
         this.dataTracker.startTracking(COMMAND, 0);
@@ -1901,6 +1904,7 @@ public abstract class EntityDragonBase extends TameableEntity implements NamedSc
             this.setHovering(false);
             this.setFlying(false);
         }
+        if (this.getWorld().isClient) this.stopWalkingRoar();
         AnimationHandler.INSTANCE.updateAnimations(this);
         if (this.animationTick > this.getAnimation().getDuration() && !this.getWorld().isClient) {
             this.animationTick = 0;
@@ -2146,18 +2150,12 @@ public abstract class EntityDragonBase extends TameableEntity implements NamedSc
             if (this.isHovering() || this.isFlying()) {
                 double forward = rider.forwardSpeed;
                 double strafing = rider.sidewaysSpeed;
-                double vertical = 0;
                 float speed = (float) this.getAttributeValue(EntityAttributes.GENERIC_MOVEMENT_SPEED);
                 // Bigger difference in speed for young and elder dragons
 //                float airSpeedModifier = (float) (5.2f + 1.0f * Mth.map(Math.min(this.getAgeInDays(), 125), 0, 125, 0f, 1.5f));
                 float airSpeedModifier = (float) (5.2f + 1.0f * MathHelper.map(speed, this.minimumSpeed, this.maximumSpeed, 0f, 1.5f));
                 // Apply speed mod
                 speed *= airSpeedModifier;
-                // Set flag for logic and animation
-                if (forward > 0) {
-                    this.setFlying(true);
-                    this.setHovering(false);
-                }
                 // Rider controlled tackling
                 //                } else if (this.getXRot() > 10 && this.getDeltaMovement().length() > 1.0d) {
                 //                    this.setDiving(true);
@@ -2172,18 +2170,6 @@ public abstract class EntityDragonBase extends TameableEntity implements NamedSc
                     forward *= rider.forwardSpeed > 0 ? 1.0f : 0.5f;
                     // Slower on going sideways
                     strafing *= 0.4f;
-                    // Flight stamina: a tired dragon cannot climb, it can only lose altitude
-                    if (this.isFlightStaminaEnabled() && this.isGliding()) {
-                        vertical = -1f;
-                    } else if (this.isGoingUp() && !this.isGoingDown()) {
-                        vertical = 1f;
-                    } else if (this.isGoingDown() && !this.isGoingUp()) {
-                        vertical = -1f;
-                    }
-                    // Damp the vertical motion so the dragon's head is more responsive to the control
-                    else {
-                        this.isLogicalSideForUpdatingMovement();//                        this.setDeltaMovement(this.getDeltaMovement().multiply(1.0f, 0.8f, 1.0f));
-                    }
                 } else {
                     // Mouse controlled yaw and pitch
                     speed *= 1.5f;
@@ -2192,25 +2178,6 @@ public abstract class EntityDragonBase extends TameableEntity implements NamedSc
                     // Todo: a new and better algorithm much like elytra flying
                     this.glidingSpeedBonus = (float) MathHelper.clamp(this.glidingSpeedBonus + this.getVelocity().y * -0.05d, -0.8d, 1.5d);
                     speed += this.glidingSpeedBonus;
-                    // Try to match the moving vector to the rider's look vector
-                    forward = MathHelper.abs(MathHelper.cos(this.getPitch() * ((float) Math.PI / 180F)));
-                    vertical = MathHelper.abs(MathHelper.sin(this.getPitch() * ((float) Math.PI / 180F)));
-                    // Pitch is still responsive to spacebar and x key
-                    if (this.isGoingUp() && !this.isGoingDown()) {
-                        vertical = Math.max(vertical, 0.5);
-                    } else if (this.isGoingDown() && !this.isGoingUp()) {
-                        vertical = Math.min(vertical, -0.5);
-                    } else if (this.isGoingUp() && this.isGoingDown()) {
-                        vertical = 0;
-                    }
-                    // X rotation takes minus on looking upward
-                    else if (this.getPitch() < 0) {
-                        vertical *= 1;
-                    } else if (this.getPitch() > 0) {
-                        vertical *= -1;
-                    } else {
-                        this.isLogicalSideForUpdatingMovement();//                        this.setDeltaMovement(this.getDeltaMovement().multiply(1.0f, 0.8f, 1.0f));
-                    }
                 }
                 // Speed bonus damping
                 this.glidingSpeedBonus -= (float) (this.glidingSpeedBonus * 0.01d);
@@ -2221,7 +2188,7 @@ public abstract class EntityDragonBase extends TameableEntity implements NamedSc
                     flyingSpeed = speed * 0.1F;
                     this.setMovementSpeed(flyingSpeed);
 
-                    this.updateVelocity(flyingSpeed, new Vec3d(strafing, vertical, forward));
+                    this.updateVelocity(flyingSpeed, this.getFlightInput(rider, forward, strafing));
                     this.move(MovementType.SELF, this.getVelocity());
                     this.setVelocity(this.getVelocity().multiply(new Vec3d(0.9, 0.9, 0.9)));
 
@@ -2364,6 +2331,39 @@ public abstract class EntityDragonBase extends TameableEntity implements NamedSc
         }
     }
 
+    // updateVelocity applies yaw. Pitch only affects the signed forward axis, never strafing.
+    public Vec3d getFlightInput(LivingEntity rider, double forward, double strafe) {
+        boolean lookFlight = rider instanceof PlayerEntity && this.dataTracker.get(HAPPY_GHAST_CONTROL);
+        double vertical = 0;
+        if (this.gliding && !lookFlight) {
+            float pitch = this.getPitch() * ((float) Math.PI / 180F);
+            forward = MathHelper.abs(MathHelper.cos(pitch));
+            vertical = -MathHelper.sin(pitch);
+            if (this.isGoingUp() && this.isGoingDown()) vertical = 0;
+            else if (this.isGoingUp()) vertical = Math.max(Math.abs(vertical), 0.5);
+            else if (this.isGoingDown()) vertical = -0.5;
+        } else {
+            if (lookFlight) {
+                float pitch = rider.getPitch() * ((float) Math.PI / 180F);
+                vertical = -forward * MathHelper.sin(pitch);
+                forward *= MathHelper.cos(pitch);
+            }
+            if (this.isGoingUp() && this.isGoingDown()) vertical = 0;
+            else if (this.isGoingUp()) vertical = 1;
+            else if (this.isGoingDown()) vertical = -1;
+            if (this.isFlightStaminaEnabled() && this.isGliding()) vertical = -1;
+        }
+        return new Vec3d(strafe, vertical, forward);
+    }
+
+    private boolean hasLandingSupport() {
+        // Vehicle packets can report zero vertical motion after the client resolves a collision.
+        // Check the entire footprint, including partial blocks and ledges away from the center.
+        Box box = this.getBoundingBox();
+        Box feet = new Box(box.minX, box.minY - 0.01, box.minZ, box.maxX, box.minY, box.maxZ);
+        return this.getWorld().getBlockCollisions(this, feet).iterator().hasNext();
+    }
+
     /**
      * Rider logic from {@link IafDragonLogic#updateDragonServer()} <br>
      * Updates when rider is onboard
@@ -2372,6 +2372,7 @@ public abstract class EntityDragonBase extends TameableEntity implements NamedSc
         Entity controllingPassenger = this.getControllingPassenger();
 
         if (controllingPassenger instanceof PlayerEntity rider) {
+            this.dataTracker.set(HAPPY_GHAST_CONTROL, IafCommonConfig.INSTANCE.dragon.happyGhastControl.getValue());
             this.ticksStill = 0;
             this.hoverTicks = 0;
             this.flyTicks = 0;
@@ -2392,7 +2393,7 @@ public abstract class EntityDragonBase extends TameableEntity implements NamedSc
                 this.spacebarTicks--;
             }
             // Hold spacebar 1 sec to take off
-            if (this.spacebarTicks > 20 && this.getOwner() != null && this.getPassengerList().contains(this.getOwner()) && !this.isFlying() && !this.isHovering()) {
+            if (this.spacebarTicks > 20 && rider.getUuid().equals(this.getOwnerUuid()) && !this.isFlying() && !this.isHovering()) {
                 if (!this.isTouchingWater()) {
                     this.setHovering(true);
                     this.spacebarTicks = 0;
@@ -2408,17 +2409,18 @@ public abstract class EntityDragonBase extends TameableEntity implements NamedSc
                     this.setFlying(false);
                     this.setHovering(true);
                 }
-                // Hitting terrain with big angle of attack
-                if (!this.isOverAir() && this.isFlying() && rider.getPitch() > 10 && !this.isTouchingWater()) {
-                    this.setHovering(false);
-                    this.setFlying(false);
-                }
-                // Dragon landing
-                if (!this.isOverAir() && (this.isGoingDown() || this.isFlightStaminaEnabled() && this.isGliding()) && !this.isTouchingWater()) {
+                boolean landing = this.isGoingDown() || this.isFlightStaminaEnabled() && this.isGliding()
+                        || !this.isGoingUp() && this.isFlying() && rider.getPitch() > 10;
+                if (landing && !this.isTouchingWater() && this.hasLandingSupport()) {
                     this.setFlying(false);
                     this.setHovering(false);
+                    this.setNoGravity(false);
+                    this.spacebarTicks = 0;
+                    this.glidingSpeedBonus = 0;
                 }
             }
+
+            this.stopWalkingRoar();
 
             // Dragon tackle attack
             if (this.isTackling()) {
@@ -2603,8 +2605,23 @@ public abstract class EntityDragonBase extends TameableEntity implements NamedSc
 
     public abstract SoundEvent getRoarSound();
 
+    private boolean isRiddenWalking() {
+        if (!(this.getControllingPassenger() instanceof PlayerEntity rider) || this.isFlying() || this.isHovering()
+                || this.isTouchingWater() || this.isInLava()) return false;
+        // The server can receive rider input before the vehicle position changes.
+        return rider.forwardSpeed != 0 || rider.sidewaysSpeed != 0 || MathHelper.square(this.getX() - this.prevX) + MathHelper.square(this.getZ() - this.prevZ) > 1.0E-4;
+    }
+
+    private void stopWalkingRoar() {
+        Animation animation = this.getAnimation();
+        if ((animation != ANIMATION_ROAR && animation != ANIMATION_EPIC_ROAR) || !this.isRiddenWalking()) return;
+        this.setAnimationTick(0);
+        if (this.getWorld().isClient) this.setAnimation(NO_ANIMATION);
+        else AnimationHandler.INSTANCE.sendAnimationMessage(this, NO_ANIMATION);
+    }
+
     public void roar() {
-        if (EntityGorgon.isStoneMob(this) || this.isModelDead()) {
+        if (this.isRiddenWalking() || EntityGorgon.isStoneMob(this) || this.isModelDead()) {
             return;
         }
         if (this.random.nextBoolean()) {

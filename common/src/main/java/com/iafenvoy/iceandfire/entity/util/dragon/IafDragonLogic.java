@@ -257,7 +257,8 @@ public class IafDragonLogic {
     public void updateDragonClient() {
         if (!this.dragon.isModelDead()) {
             this.dragon.turn_buffer.calculateChainSwingBuffer(50, 0, 4, this.dragon);
-            this.dragon.tail_buffer.calculateChainSwingBuffer(90, 20, 5F, this.dragon);
+            this.dragon.turnSmoothing.tick(this.dragon.bodyYaw, this.dragon.hasVehicle()
+                    || this.dragon.sleepProgress > 0, this.dragon.getAnimation() == EntityDragonBase.ANIMATION_TAILWHACK);
             if (!this.dragon.isOnGround()) {
                 this.dragon.roll_buffer.calculateChainFlapBuffer(55, 1, 2F, 0.5F, this.dragon);
                 this.dragon.pitch_buffer.calculateChainWaveBuffer(90, 10, 1F, 0.5F, this.dragon);

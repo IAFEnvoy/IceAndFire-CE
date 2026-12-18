@@ -21,11 +21,19 @@ public class RenderDragonBase extends MobEntityRenderer<EntityDragonBase, Tabula
     }
 
     @Override
+    protected void setupTransforms(EntityDragonBase dragon, MatrixStack matrices, float age, float yaw, float partialTick) {
+        if (dragon.turnSmoothing != null && !dragon.isModelDead() && !dragon.hasVehicle() && dragon.sleepProgress == 0)
+            yaw = dragon.turnSmoothing.bodyYaw(partialTick, yaw);
+        super.setupTransforms(dragon, matrices, age, yaw, partialTick);
+    }
+
+    @Override
     protected void scale(EntityDragonBase entity, MatrixStack matrixStackIn, float partialTickTime) {
-        this.shadowRadius = entity.getRenderSize() / 3;
+        this.shadowRadius = 0.5F * entity.getScaleFactor();
+        float modelScale = entity.getRenderSize() / 3;
         float f7 = entity.prevDragonPitch + (entity.getDragonPitch() - entity.prevDragonPitch) * partialTickTime;
         matrixStackIn.multiply(RotationAxis.POSITIVE_X.rotationDegrees(f7));
-        matrixStackIn.scale(this.shadowRadius, this.shadowRadius, this.shadowRadius);
+        matrixStackIn.scale(modelScale, modelScale, modelScale);
     }
 
     @Override

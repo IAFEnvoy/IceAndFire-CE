@@ -1,4 +1,8 @@
 {
+  "config.iceandfire.dragon.happyGhastControl": "Controles de voo do ghast feliz",
+  "message.iceandfire.dragon_camera.hint": "Em terceira pessoa, segure %s e role para cima para aproximar ou para baixo para afastar",
+  "message.iceandfire.dragon_camera.third_person": "Pressione %s para mudar para terceira pessoa",
+  "message.iceandfire.dragon_camera.distance": "Distância da câmera: %s blocos",
   "itemGroup.iceandfire.items": "Fogo & Gelo [Itens]",
   "itemGroup.iceandfire.blocks": "Fogo & Gelo [Blocos]",
   "iceandfire.empty": "Vazio",
@@ -677,7 +681,7 @@
   "key.dragon_strike": "Ataque de Dragão",
   "key.dragon_fireAttack": "Bafo de Dragão",
   "key.dragon_down": "Fazer o Dragão Descer/Remover Dragão Bebê do Ombro",
-  "key.dragon_change_view": "Alterar câmera durante a montaria para 3ª Pessoa",
+  "key.dragon_change_view": "Distância da câmera ao montar um dragão",
 
   "tc.aspect.mythus": "Criatura Mitológica, Ser Lendário, Criptídeo, Criatura Temível",
   "tc.aspect.draco": "Dragão",

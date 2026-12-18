@@ -1,4 +1,8 @@
 {
+  "config.iceandfire.dragon.happyGhastControl": "善魂操作模式",
+  "message.iceandfire.dragon_camera.hint": "骑龙第三人称视角：按住 %s，滚轮向上拉近，向下拉远",
+  "message.iceandfire.dragon_camera.third_person": "按 %s 切换到第三人称后调整距离",
+  "message.iceandfire.dragon_camera.distance": "骑龙视角距离：%s 格",
   "_comment": "BANNERS",
   "advancements.iceandfire.bestiary.description": "将从地牢中获取的三张手稿装订为异兽手记",
   "advancements.iceandfire.bestiary.title": "记载怪兽的书籍",
@@ -1417,7 +1421,7 @@
   "item.iceandfire.witherbone": "凋灵之骨",
   "itemGroup.iceandfire.blocks": "冰火传说丨方块",
   "itemGroup.iceandfire.items": "冰火传说丨物品",
-  "key.dragon_change_view": "调整第三人称视角以便骑乘",
+  "key.dragon_change_view": "调整骑龙视角距离（按住并滚动滚轮）",
   "key.dragon_down": "进行龙降",
   "key.dragon_fireAttack": "喷吐龙息",
   "key.dragon_strike": "发动龙袭",

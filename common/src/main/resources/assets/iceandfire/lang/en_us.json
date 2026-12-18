@@ -1,4 +1,8 @@
 {
+  "config.iceandfire.dragon.happyGhastControl": "Happy Ghast flight controls",
+  "message.iceandfire.dragon_camera.hint": "Third-person dragon camera: hold %s and scroll up to zoom in or down to zoom out",
+  "message.iceandfire.dragon_camera.third_person": "Press %s to switch to third person before zooming",
+  "message.iceandfire.dragon_camera.distance": "Dragon camera distance: %s blocks",
   "_comment": "BANNERS",
   "advancements.iceandfire.bestiary.description": "Using 3 manuscripts found in dungeons, create a bestiary",
   "advancements.iceandfire.bestiary.title": "Book of Monsters",
@@ -1417,7 +1421,7 @@
   "item.iceandfire.witherbone": "Witherbone",
   "itemGroup.iceandfire.blocks": "Ice And Fire | Blocks",
   "itemGroup.iceandfire.items": "Ice And Fire | Items",
-  "key.dragon_change_view": "Change 3rd person camera for dragon",
+  "key.dragon_change_view": "Adjust dragon camera distance (hold and scroll)",
   "key.dragon_down": "Dragon Down",
   "key.dragon_fireAttack": "Dragon Breath",
   "key.dragon_strike": "Dragon Strike",

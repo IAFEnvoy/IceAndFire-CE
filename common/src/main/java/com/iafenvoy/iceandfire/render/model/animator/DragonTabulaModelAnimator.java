@@ -120,8 +120,9 @@ public abstract class DragonTabulaModelAnimator extends IceAndFireTabulaModelAni
 
         if (entity.turn_buffer != null && !entity.hasPassengers() && !entity.hasVehicle() && entity.isBreathingFire())
             entity.turn_buffer.applyChainSwingBuffer(this.neckParts);
-        if (entity.tail_buffer != null && !entity.hasVehicle())
-            entity.tail_buffer.applyChainSwingBuffer(this.tailPartsWBody);
+        if (entity.turnSmoothing != null && !entity.hasVehicle())
+            for (int i = 0; i < this.tailParts.length; i++)
+                this.tailParts[i].rotateAngleY += entity.turnSmoothing.bendRadians(i, partialTick);
         if (entity.roll_buffer != null && entity.pitch_buffer_body != null && entity.pitch_buffer != null)
             if (entity.flyProgress > 0 || entity.hoverProgress > 0) {
                 entity.roll_buffer.applyChainFlapBuffer(model.getCube("BodyUpper"));

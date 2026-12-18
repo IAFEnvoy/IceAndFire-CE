@@ -1,4 +1,8 @@
 {
+  "message.iceandfire.dragon_camera.hint": "En vue externe, maintenez %s et faites défiler vers le haut pour rapprocher la caméra ou vers le bas pour l’éloigner",
+  "message.iceandfire.dragon_camera.third_person": "Appuyez sur %s pour passer en vue externe",
+  "message.iceandfire.dragon_camera.distance": "Distance de la caméra : %s blocs",
+  "config.iceandfire.dragon.happyGhastControl": "Commandes de vol du Ghast heureux",
   "itemGroup.iceandfire.items": "Objets de Ice And Fire",
   "itemGroup.iceandfire.blocks": "Blocs de Ice And Fire",
   "iceandfire.empty": "Vide",
@@ -681,7 +685,7 @@
   "key.dragon_strike": "Morsure de dragon",
   "key.dragon_fireAttack": "Crachat de dragon",
   "key.dragon_down": "Descente du dragon/Bébé dragon Off",
-  "key.dragon_change_view": "Changer la caméra à la 3e personne pour le dragon",
+  "key.dragon_change_view": "Distance de la caméra à dos de dragon",
 
   "tc.aspect.mythus": "Créature mythologique, être légendaire, cryptique, et créature effrayante",
   "tc.aspect.draco": "Dragon",

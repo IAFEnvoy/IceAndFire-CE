@@ -13,6 +13,8 @@
     "MobEntityMixin"
   ],
   "client": [
+    "CameraMixin",
+    "MouseMixin",
     "GameRendererMixin",
     "InGameHudMixin",
     "LivingEntityRendererMixin",

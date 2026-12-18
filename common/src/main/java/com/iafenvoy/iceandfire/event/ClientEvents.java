@@ -18,8 +18,8 @@ import dev.architectury.networking.NetworkManager;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.option.Perspective;
-import net.minecraft.client.render.Camera;
+import net.minecraft.text.Text;
+import net.minecraft.util.math.MathHelper;
 import net.minecraft.client.render.GameRenderer;
 import net.minecraft.client.render.VertexConsumerProvider;
 import net.minecraft.client.util.math.MatrixStack;
@@ -37,7 +37,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 @Environment(EnvType.CLIENT)
 public class ClientEvents {
     private static final Identifier SIREN_SHADER = Identifier.of("iceandfire", "shaders/post/siren.json");
-    public static int currentView = 0;
+    private static final float MIN_DISTANCE = 2F;
+    private static float cameraDistance = 4F;
     public static final CopyOnWriteArrayList<Pair<Vec3d, Vec3d>> LIGHTNINGS = new CopyOnWriteArrayList<>();
 
     /*
@@ -46,23 +47,47 @@ public class ClientEvents {
      */
     public static void registerFlightStaminaOverlay() {
         ClientGuiEvent.RENDER_HUD.register(new FlightStaminaOverlay());
+        ClientGuiEvent.RENDER_HUD.register((gui, tickDelta) -> {
+            MinecraftClient mc = MinecraftClient.getInstance();
+            if (mc.options.hudHidden || !isAdjustingCamera(mc)) return;
+            int x = mc.getWindow().getScaledWidth() / 2;
+            int y = mc.getWindow().getScaledHeight() - 72;
+            if (mc.options.getPerspective().isFirstPerson()) {
+                gui.drawCenteredTextWithShadow(mc.textRenderer, Text.translatable("message.iceandfire.dragon_camera.third_person",
+                        mc.options.togglePerspectiveKey.getBoundKeyLocalizedText()), x, y, 0xFFFFFF);
+            } else {
+                gui.drawCenteredTextWithShadow(mc.textRenderer, Text.translatable("message.iceandfire.dragon_camera.hint",
+                        IafKeybindings.DRAGON_CHANGE_VIEW.getBoundKeyLocalizedText()), x, y - 11, 0xFFFFFF);
+                gui.drawCenteredTextWithShadow(mc.textRenderer, Text.translatable("message.iceandfire.dragon_camera.distance",
+                        Math.round(dragonCameraDistance(4) * 10) / 10F), x, y, 0xFFFFFF);
+            }
+        });
     }
 
-    public static void onCameraSetup(Camera camera) {
+    private static boolean isAdjustingCamera(MinecraftClient mc) {
+        return mc.currentScreen == null && mc.player != null && mc.player.getVehicle() instanceof EntityDragonBase
+                && IafKeybindings.DRAGON_CHANGE_VIEW.isPressed();
+    }
+
+    private static float maxDistance(EntityDragonBase dragon) {
+        return Math.max(12F, dragon.getRenderSize() * 5F / 3F);
+    }
+
+    public static double dragonCameraDistance(double original) {
         PlayerEntity player = MinecraftClient.getInstance().player;
-        if (player != null && player.getVehicle() instanceof EntityDragonBase) {
-            float scale = ((EntityDragonBase) player.getVehicle()).getRenderSize() / 3;
-            if (MinecraftClient.getInstance().options.getPerspective() == Perspective.THIRD_PERSON_BACK ||
-                    MinecraftClient.getInstance().options.getPerspective() == Perspective.THIRD_PERSON_FRONT) {
-                if (currentView == 1) {
-                    camera.moveBy(-camera.clipToSpace(scale * 1.2F), 0F, 0);
-                } else if (currentView == 2) {
-                    camera.moveBy(-camera.clipToSpace(scale * 3F), 0F, 0);
-                } else if (currentView == 3) {
-                    camera.moveBy(-camera.clipToSpace(scale * 5F), 0F, 0);
-                }
-            }
+        return player != null && player.getVehicle() instanceof EntityDragonBase dragon
+                ? Math.min(cameraDistance, maxDistance(dragon)) : original;
+    }
+
+    public static boolean scrollDragonCamera(long window, double delta) {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (window != mc.getWindow().getHandle() || delta == 0 || !isAdjustingCamera(mc)) return false;
+        if (!mc.options.getPerspective().isFirstPerson()) {
+            float max = maxDistance((EntityDragonBase) mc.player.getVehicle());
+            float step = Math.max(0.5F, max / 32F);
+            cameraDistance = MathHelper.clamp(Math.min(cameraDistance, max) - (float) delta * step, MIN_DISTANCE, max);
         }
+        return true;
     }
 
     public static EventResult onEntityInteract(PlayerEntity player, Entity entity, Hand hand) {
