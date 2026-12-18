@@ -52,6 +52,7 @@ public class IafCommonConfig extends AutoInitConfigContainer {
 
     @SuppressWarnings("unused")
     public static class DragonConfig extends AutoInitConfigCategoryBase {
+        public final BooleanEntry allowOtherPlayerInteractions = BooleanEntry.builder("config.iceandfire.dragon.allowOtherPlayerInteractions", false).key("allowOtherPlayerInteractions").build();
         public final DoubleEntry maxHealth = DoubleEntry.builder("config.iceandfire.dragon.maxHealth", 500).min(1).key("maxHealth").build();
         public final IntegerEntry eggBornTime = IntegerEntry.builder("config.iceandfire.dragon.eggBornTime", 7200).min(0).key("eggBornTime").build();
         public final BooleanEntry villagersFear = BooleanEntry.builder("config.iceandfire.dragon.villagersFear", true).key("villagersFear").build();

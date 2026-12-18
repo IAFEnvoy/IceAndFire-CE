@@ -559,6 +559,7 @@
   "dragon.gender.female": "암컷",
   "dragon.hunger": "배고픔:",
   "dragon.owner": "주인:",
+  "dragon.owner.unknown": "알 수 없음",
   "dragon.untamed": "야생",
   "dragon.armor_head": "머리",
   "dragon.armor_neck": "목",

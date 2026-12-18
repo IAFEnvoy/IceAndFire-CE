@@ -129,6 +129,7 @@ public abstract class EntityDragonBase extends TameableEntity implements NamedSc
     private static final TrackedData<Float> DRAGON_PITCH = DataTracker.registerData(EntityDragonBase.class, TrackedDataHandlerRegistry.FLOAT);
     private static final TrackedData<Boolean> CRYSTAL_BOUND = DataTracker.registerData(EntityDragonBase.class, TrackedDataHandlerRegistry.BOOLEAN);
     private static final TrackedData<String> CUSTOM_POSE = DataTracker.registerData(EntityDragonBase.class, TrackedDataHandlerRegistry.STRING);
+    private static final TrackedData<String> OWNER_NAME = DataTracker.registerData(EntityDragonBase.class, TrackedDataHandlerRegistry.STRING);
     private static final TrackedData<Float> FLIGHT_STAMINA = DataTracker.registerData(EntityDragonBase.class, TrackedDataHandlerRegistry.FLOAT);
     public static Animation ANIMATION_FIRECHARGE;
     public static Animation ANIMATION_EAT;
@@ -658,6 +659,7 @@ public abstract class EntityDragonBase extends TameableEntity implements NamedSc
         this.dataTracker.startTracking(DRAGON_PITCH, 0F);
         this.dataTracker.startTracking(CRYSTAL_BOUND, false);
         this.dataTracker.startTracking(CUSTOM_POSE, "");
+        this.dataTracker.startTracking(OWNER_NAME, "");
         // NOTE: the entity data cannot be read yet while it is being defined, so this must not call getMaxFlightStamina()
         this.dataTracker.startTracking(FLIGHT_STAMINA, (float) IafCommonConfig.INSTANCE.dragon.staminaPerStage.getValue().doubleValue());
     }
@@ -792,6 +794,34 @@ public abstract class EntityDragonBase extends TameableEntity implements NamedSc
         this.dataTracker.set(DRAGON_PITCH, this.getDragonPitch() - pitch);
     }
 
+    public String getDragonOwnerName() {
+        return this.dataTracker.get(OWNER_NAME);
+    }
+
+    @Override
+    public void onTrackedDataSet(TrackedData<?> key) {
+        super.onTrackedDataSet(key);
+        if (key == OWNER_UUID && this.getWorld() instanceof ServerWorld) {
+            // A transfer must never leave the previous owner's name on the dragon.
+            this.dataTracker.set(OWNER_NAME, "");
+            this.refreshOwnerName(true);
+        }
+    }
+
+    private void refreshOwnerName(boolean useCache) {
+        if (!(this.getWorld() instanceof ServerWorld level)) return;
+        UUID id = this.getOwnerUuid();
+        if (id == null) return;
+        var server = level.getServer();
+        PlayerEntity owner = server.getPlayerManager().getPlayer(id);
+        if (owner != null) {
+            this.dataTracker.set(OWNER_NAME, owner.getGameProfile().getName());
+        } else if (useCache && this.getDragonOwnerName().isEmpty()) {
+            var cache = server.getUserCache();
+            if (cache != null) cache.getByUuid(id).ifPresent(profile -> this.dataTracker.set(OWNER_NAME, profile.getName()));
+        }
+    }
+
     @Override
     public void writeCustomDataToNbt(NbtCompound compound) {
         super.writeCustomDataToNbt(compound);
@@ -801,6 +831,11 @@ public abstract class EntityDragonBase extends TameableEntity implements NamedSc
         compound.putString("Variant", this.getVariant());
         compound.putBoolean("Sleeping", this.isSleeping());
         compound.putBoolean("TamedDragon", this.isTamed());
+        UUID ownerId = this.getOwnerUuid();
+        if (ownerId != null && !this.getDragonOwnerName().isEmpty()) {
+            compound.putString("DragonOwnerName", this.getDragonOwnerName());
+            compound.putString("DragonOwnerNameUUID", ownerId.toString());
+        }
         compound.putBoolean("FireBreathing", this.isBreathingFire());
         compound.putBoolean("AttackDecision", this.usingGroundAttack);
         compound.putBoolean("Hovering", this.isHovering());
@@ -852,6 +887,9 @@ public abstract class EntityDragonBase extends TameableEntity implements NamedSc
         }
         this.setInSittingPose(compound.getBoolean("Sleeping"));
         this.setTamed(compound.getBoolean("TamedDragon"));
+        UUID ownerId = this.getOwnerUuid();
+        if (ownerId != null && this.getDragonOwnerName().isEmpty() && ownerId.toString().equals(compound.getString("DragonOwnerNameUUID")))
+            this.dataTracker.set(OWNER_NAME, compound.getString("DragonOwnerName"));
         this.setBreathingFire(compound.getBoolean("FireBreathing"));
         this.usingGroundAttack = compound.getBoolean("AttackDecision");
         this.setHovering(compound.getBoolean("Hovering"));
@@ -1156,6 +1194,11 @@ public abstract class EntityDragonBase extends TameableEntity implements NamedSc
             return ActionResult.SUCCESS;
         }
         if (!this.isModelDead()) {
+            boolean guest = this.isTamed() && !this.isOwner(player);
+            if (guest && (!IafCommonConfig.INSTANCE.dragon.allowOtherPlayerInteractions.getValue()
+                    || stack.getItem() == IafItems.CREATIVE_DRAGON_MEAL.get()
+                    || stack.getItem() == IafItems.SICKLY_DRAGON_MEAL.get()))
+                return ActionResult.FAIL;
             if (stack.getItem() == IafItems.CREATIVE_DRAGON_MEAL.get()) {
                 this.setTamed(true);
                 this.setOwner(player);
@@ -1175,7 +1218,32 @@ public abstract class EntityDragonBase extends TameableEntity implements NamedSc
                 this.lovePlayer(player);
                 return ActionResult.SUCCESS;
             }
-            if (this.isOwner(player)) {
+            if (this.isTamed()) {
+                int itemFoodAmount = stack.isEmpty() ? 0 : FoodUtils.getFoodPoints(stack, true, this.dragonType.isPiscivore());
+                if (itemFoodAmount > 0 && (this.getHunger() < 100 || this.getHealth() < this.getMaxHealth())) {
+                    this.setHunger(this.getHunger() + itemFoodAmount);
+                    this.setHealth(Math.min(this.getMaxHealth(), (int) (this.getHealth() + ((float) itemFoodAmount / 10))));
+                    this.playSound(SoundEvents.ENTITY_GENERIC_EAT, this.getSoundVolume(), this.getSoundPitch());
+                    this.spawnItemCrackParticles(stack.getItem());
+                    if (!player.isCreative())
+                        stack.decrement(1);
+                    return ActionResult.SUCCESS;
+                }
+                final Item foodItem = stack.getItem();
+                if (foodItem == IafItems.DRAGON_MEAL.get() && (!guest || !this.isAgingDisabled()) && this.getAgeInDays() < IafCommonConfig.INSTANCE.dragon.maxTamedDragonAge.getValue()) {
+                    this.growDragon(1);
+                    this.setHunger(this.getHunger() + 20);
+                    this.heal(Math.min(this.getHealth(), (int) (this.getMaxHealth() / 2)));
+                    this.playSound(SoundEvents.ENTITY_GENERIC_EAT, this.getSoundVolume(), this.getSoundPitch());
+                    this.spawnItemCrackParticles(foodItem);
+                    this.spawnItemCrackParticles(Items.BONE);
+                    this.spawnItemCrackParticles(Items.BONE_MEAL);
+                    if (!player.isCreative())
+                        stack.decrement(1);
+                    return ActionResult.SUCCESS;
+                }
+                // Guests may care for the dragon, but only its owner may bind or control it.
+                if (guest) return ActionResult.PASS;
                 if (stack.getItem() == this.dragonType.getCrystalItem() && !ItemSummoningCrystal.hasDragon(stack)) {
                     if (this.getWorld().isClient) return ActionResult.SUCCESS;
                     this.setCrystalBound(true);
@@ -1219,29 +1287,8 @@ public abstract class EntityDragonBase extends TameableEntity implements NamedSc
                     this.openInventory(player);
                     return ActionResult.SUCCESS;
                 } else {
-                    int itemFoodAmount = FoodUtils.getFoodPoints(stack, true, this.dragonType.isPiscivore());
-                    if (itemFoodAmount > 0 && (this.getHunger() < 100 || this.getHealth() < this.getMaxHealth())) {
-                        this.setHunger(this.getHunger() + itemFoodAmount);
-                        this.setHealth(Math.min(this.getMaxHealth(), (int) (this.getHealth() + ((float) itemFoodAmount / 10))));
-                        this.playSound(SoundEvents.ENTITY_GENERIC_EAT, this.getSoundVolume(), this.getSoundPitch());
-                        this.spawnItemCrackParticles(stack.getItem());
-                        if (!player.isCreative())
-                            stack.decrement(1);
-                        return ActionResult.SUCCESS;
-                    }
                     final Item stackItem = stack.getItem();
-                    if (stackItem == IafItems.DRAGON_MEAL.get() && this.getAgeInDays() < (this.isTamed() ? IafCommonConfig.INSTANCE.dragon.maxTamedDragonAge.getValue() : 128)) {
-                        this.growDragon(1);
-                        this.setHunger(this.getHunger() + 20);
-                        this.heal(Math.min(this.getHealth(), (int) (this.getMaxHealth() / 2)));
-                        this.playSound(SoundEvents.ENTITY_GENERIC_EAT, this.getSoundVolume(), this.getSoundPitch());
-                        this.spawnItemCrackParticles(stackItem);
-                        this.spawnItemCrackParticles(Items.BONE);
-                        this.spawnItemCrackParticles(Items.BONE_MEAL);
-                        if (!player.isCreative())
-                            stack.decrement(1);
-                        return ActionResult.SUCCESS;
-                    } else if (stackItem == IafItems.SICKLY_DRAGON_MEAL.get() && !this.isAgingDisabled()) {
+                    if (stackItem == IafItems.SICKLY_DRAGON_MEAL.get() && !this.isAgingDisabled()) {
                         this.setHunger(this.getHunger() + 20);
                         this.heal(this.getMaxHealth());
                         this.playSound(SoundEvents.ENTITY_ZOMBIE_VILLAGER_CURE, this.getSoundVolume(), this.getSoundPitch());
@@ -1724,6 +1771,9 @@ public abstract class EntityDragonBase extends TameableEntity implements NamedSc
     @Override
     public void tick() {
         super.tick();
+        // Pick up logins and name changes even when the owner is in another dimension.
+        if ((this.age + this.getId()) % 200 == 0 && this.getOwnerUuid() != null)
+            this.refreshOwnerName(false);
         if (!this.getWorld().isClient && this.isBoundToCrystal() && this.age % 20 == 0)
             DragonPosWorldData.get(this.getWorld()).addDragon(this.getUuid(), this.getBlockPos());
         this.calculateDimensions();

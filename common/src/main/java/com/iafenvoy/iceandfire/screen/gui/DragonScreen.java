@@ -65,7 +65,11 @@ public class DragonScreen extends HandledScreen<DragonScreenHandler> {
             textRenderer.draw(s6, k + (float) this.backgroundWidth / 2 - (float) textRenderer.getWidth(s6) / 2, l + 102, 0XFFFFFF, false, matrixStack.getMatrices().peek().getPositionMatrix(), matrixStack.getVertexConsumers(), TextRenderer.TextLayerType.NORMAL, 0, 15728880);
             String s4 = I18n.translate("dragon.stage") + " " + dragon.getDragonStage() + " " + I18n.translate("dragon.days.front") + dragon.getAgeInDays() + " " + I18n.translate("dragon.days.back");
             textRenderer.draw(s4, k + (float) this.backgroundWidth / 2 - (float) textRenderer.getWidth(s4) / 2, l + 111, 0XFFFFFF, false, matrixStack.getMatrices().peek().getPositionMatrix(), matrixStack.getVertexConsumers(), TextRenderer.TextLayerType.NORMAL, 0, 15728880);
-            String s7 = dragon.getOwner() != null ? I18n.translate("dragon.owner") + dragon.getOwner().getName().getString() : I18n.translate("dragon.untamed");
+            var owner = dragon.getOwner();
+            String ownerName = owner != null ? owner.getName().getString() : dragon.getDragonOwnerName();
+            String s7 = dragon.isTamed() || dragon.getOwnerUuid() != null
+                    ? I18n.translate("dragon.owner") + (ownerName.isEmpty() ? I18n.translate("dragon.owner.unknown") : ownerName)
+                    : I18n.translate("dragon.untamed");
             textRenderer.draw(s7, k + (float) this.backgroundWidth / 2 - (float) textRenderer.getWidth(s7) / 2, l + 120, 0XFFFFFF, false, matrixStack.getMatrices().peek().getPositionMatrix(), matrixStack.getVertexConsumers(), TextRenderer.TextLayerType.NORMAL, 0, 15728880);
         }
     }
