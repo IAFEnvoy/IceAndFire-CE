@@ -2,14 +2,16 @@ package com.iafenvoy.iceandfire.item;
 
 import com.iafenvoy.iceandfire.config.IafCommonConfig;
 import com.iafenvoy.iceandfire.entity.EntityDragonBase;
+import com.iafenvoy.iceandfire.registry.IafItems;
 import net.minecraft.client.item.TooltipContext;
-import net.minecraft.entity.ai.TargetPredicate;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import net.minecraft.registry.Registries;
-import net.minecraft.text.ClickEvent;
-import net.minecraft.text.HoverEvent;
+import net.minecraft.sound.SoundCategory;
+import net.minecraft.sound.SoundEvent;
+import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Style;
 import net.minecraft.text.Text;
 import net.minecraft.util.Formatting;
@@ -17,45 +19,67 @@ import net.minecraft.util.Hand;
 import net.minecraft.util.Rarity;
 import net.minecraft.util.TypedActionResult;
 import net.minecraft.util.math.Box;
-import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
-import java.util.Locale;
 
 public class ItemDragonSeeker extends Item {
     private final SeekerType type;
 
     public ItemDragonSeeker(SeekerType type) {
-        super(new Settings().maxCount(1).rarity(Rarity.RARE));
+        super(properties(type));
         this.type = type;
+    }
+
+    private static Settings properties(SeekerType type) {
+        Settings properties = new Settings().maxCount(1).rarity(type.rarity);
+        if (type == SeekerType.GODLY) return properties;
+        properties.maxDamage(type.durability);
+        return properties;
+    }
+
+    @Override
+    public boolean canRepair(ItemStack stack, ItemStack ingredient) {
+        if (type != SeekerType.LEGENDARY) return ingredient.isOf(Items.NETHERITE_INGOT);
+        return ingredient.isOf(IafItems.DRAGONSTEEL_FIRE_INGOT.get()) || ingredient.isOf(IafItems.DRAGONSTEEL_ICE_INGOT.get())
+                || ingredient.isOf(IafItems.DRAGONSTEEL_LIGHTNING_INGOT.get());
     }
 
     @Override
     public TypedActionResult<ItemStack> use(World world, PlayerEntity user, Hand hand) {
-        if (world.isClient) return super.use(world, user, hand);
+        if (world.isClient) return TypedActionResult.fail(user.getStackInHand(hand));
         if (!IafCommonConfig.INSTANCE.misc.enableDragonSeeker.getValue()) {
             user.sendMessage(Text.translatable("text.iceandfire.not_enable"), false);
             return super.use(world, user, hand);
         }
         ItemStack stack = user.getStackInHand(hand);
-        EntityDragonBase dragon = world.getClosestEntity(EntityDragonBase.class, TargetPredicate.createAttackable().setPredicate(entity -> {
-            if (!(entity instanceof EntityDragonBase d)) return false;
-            if (d.isMobDead() && !this.type.trackDead) return false;
-            return !d.isTamed() || this.type.trackTeamed;
-        }), user, user.getX(), user.getY(), user.getZ(), new Box(this.type.add(user.getPos(), true), this.type.add(user.getPos(), false)));
-        if (dragon == null) {
-            user.sendMessage(Text.translatable("item.iceandfire.dragon_seeker.not_found"));
-            return TypedActionResult.fail(stack);
+        if (type != SeekerType.GODLY) stack.damage(1, user, player -> player.sendToolBreakStatus(hand));
+        IafCommonConfig.SeekerConfig config = type.config();
+        double x = user.getX(), y = user.getY(), z = user.getZ();
+        // Dragonseeker scans loaded entities in a fixed box, independently of the signal falloff.
+        Box area = new Box(x - 300, -64, z - 300, x + 300, y + 100, z + 300);
+        EntityDragonBase nearest = null;
+        float distance = Float.MAX_VALUE;
+        for (EntityDragonBase dragon : world.getEntitiesByClass(EntityDragonBase.class, area, entity -> true)) {
+            if (!config.detectsCorpses.getValue() && dragon.isModelDead()) continue;
+            if (!config.detectsTame.getValue() && dragon.isTamed()) continue;
+            float current = dragon.distanceTo(user);
+            if (current < distance) {
+                nearest = dragon;
+                distance = current;
+            }
         }
-        if (this.type.admin) {
-            String pos1 = String.format(Locale.ROOT, "[%d, %d, %d]", (int) dragon.getX(), (int) dragon.getY(), (int) dragon.getZ()), pos2 = String.format("/tp @s %d %d %d", (int) dragon.getX(), (int) dragon.getY(), (int) dragon.getZ());
-            Text locationText = Text.literal(pos1).setStyle(Style.EMPTY.withColor(Formatting.GREEN).withClickEvent(new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, pos2)).withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_TEXT, Text.translatable("chat.coordinates.tooltip"))));
-            user.sendMessage(Text.translatable("item.iceandfire.dragon_seeker.found_location").append(locationText));
-        } else
-            user.sendMessage(Text.translatable("item.iceandfire.dragon_seeker.found"));
-        return TypedActionResult.success(stack);
+        if (type == SeekerType.GODLY) {
+            user.sendMessage(nearest == null ? Text.translatable("item.iceandfire.dragon_seeker.not_found")
+                    : Text.literal(Math.round(distance) + ", x=" + (int) nearest.getX() + ", y=" + (int) nearest.getY() + ", z=" + (int) nearest.getZ()));
+        }
+        boolean ping = world.getRandom().nextDouble() <= config.pingChance(distance);
+        SoundEvent sound = ping ? type.pingSound() : SoundEvents.BLOCK_NOTE_BLOCK_BASS.value();
+        float volume = ping ? config.pingVolume(distance) : config.minVol.getValue().floatValue();
+        float pitch = (ping ? config.maxPitch : config.minPitch).getValue().floatValue();
+        world.playSound(null, x, y, z, sound, SoundCategory.MASTER, volume, pitch);
+        return TypedActionResult.consume(stack);
     }
 
     @Override
@@ -67,26 +91,35 @@ public class ItemDragonSeeker extends Item {
     }
 
     public enum SeekerType {
-        NORMAL(150, true, true, false),
-        EPIC(200, false, true, false),
-        LEGENDARY(300, false, false, false),
-        GODLY(500, false, false, true);
-        private final int trackRange;
-        private final boolean trackDead;
-        private final boolean trackTeamed;
-        private final boolean admin;
+        NORMAL(128, Rarity.UNCOMMON),
+        EPIC(256, Rarity.RARE),
+        LEGENDARY(512, Rarity.RARE),
+        GODLY(0, Rarity.EPIC);
 
-        SeekerType(int trackRange, boolean trackDead, boolean trackTeamed, boolean admin) {
-            this.trackRange = trackRange;
-            this.trackDead = trackDead;
-            this.trackTeamed = trackTeamed;
-            this.admin = admin;
+        private final int durability;
+        private final Rarity rarity;
+
+        SeekerType(int durability, Rarity rarity) {
+            this.durability = durability;
+            this.rarity = rarity;
         }
 
-        public Vec3d add(Vec3d origin, boolean reverse) {
-            int range = this.trackRange;
-            if (reverse) range *= -1;
-            return origin.add(range, range, range);
+        private IafCommonConfig.SeekerConfig config() {
+            IafCommonConfig config = IafCommonConfig.INSTANCE;
+            return switch (this) {
+                case NORMAL -> config.basicSeeker;
+                case EPIC -> config.epicSeeker;
+                case LEGENDARY -> config.legendarySeeker;
+                case GODLY -> config.mythicSeeker;
+            };
+        }
+
+        private SoundEvent pingSound() {
+            return switch (this) {
+                case NORMAL -> SoundEvents.BLOCK_NOTE_BLOCK_BASS.value();
+                case EPIC -> SoundEvents.BLOCK_NOTE_BLOCK_HARP.value();
+                case LEGENDARY, GODLY -> SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP;
+            };
         }
     }
 }
