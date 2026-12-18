@@ -1,4 +1,8 @@
 {
+  "config.iceandfire.dragon.happyGhastControl": "Happy Ghast flight controls",
+  "message.iceandfire.dragon_camera.hint": "Third-person dragon camera: hold %s and scroll up to zoom in or down to zoom out",
+  "message.iceandfire.dragon_camera.third_person": "Press %s to switch to third person before zooming",
+  "message.iceandfire.dragon_camera.distance": "Dragon camera distance: %s blocks",
   "advancements.iceandfire.bestiary.description": "Using 3 manuscripts found in dungeons, create a bestiary",
   "advancements.iceandfire.bestiary.title": "Book of Monsters",
   "advancements.iceandfire.deathworm_egg.description": "Obtain a death worm egg",
@@ -1661,7 +1665,7 @@
   "jei.iceandfire.dragon_forge_fire": "Fire Dragon Forge",
   "jei.iceandfire.dragon_forge_ice": "Ice Dragon Forge",
   "jei.iceandfire.dragon_forge_lightning": "Lightning Dragon Forge",
-  "key.dragon_change_view": "Change 3rd person camera for dragon",
+  "key.dragon_change_view": "Adjust dragon camera distance (hold and scroll)",
   "key.dragon_down": "Dragon Down",
   "key.dragon_fireAttack": "Dragon Breath",
   "key.dragon_strike": "Dragon Strike",

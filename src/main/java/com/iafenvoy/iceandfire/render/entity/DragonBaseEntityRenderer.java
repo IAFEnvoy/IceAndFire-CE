@@ -15,12 +15,12 @@ public class DragonBaseEntityRenderer<T extends DragonBaseEntity> extends Legacy
     private boolean layersAdded;
 
     public DragonBaseEntityRenderer(EntityRendererProvider.Context context, TabulaModel<T> model) {
-        super(context, model, 0.0025F);
+        super(context, model, 0.5F);
         if (model != null) this.addDragonLayers();
     }
 
     public DragonBaseEntityRenderer(EntityRendererProvider.Context context, Supplier<TabulaModel<T>> modelSupplier) {
-        super(context, modelSupplier, 0.0025F);
+        super(context, modelSupplier, 0.5F);
     }
 
     @Override
@@ -39,11 +39,23 @@ public class DragonBaseEntityRenderer<T extends DragonBaseEntity> extends Legacy
     }
 
     @Override
+    public void extractRenderState(T dragon, LegacyEntityRenderState<T> state, float partialTicks) {
+        super.extractRenderState(dragon, state, partialTicks);
+        if (dragon.turnSmoothing != null && !dragon.isModelDead() && !dragon.isPassenger() && dragon.sleepProgress == 0)
+            state.bodyRot = dragon.turnSmoothing.bodyYaw(partialTicks, state.bodyRot);
+    }
+
+    @Override
+    protected float getShadowRadius(LegacyEntityRenderState<T> state) {
+        return this.shadowRadius * state.entity.getAgeScale() * state.entity.getScale();
+    }
+
+    @Override
     protected void scale(DragonBaseEntity entity, PoseStack matrixStackIn, float partialTickTime) {
-        this.shadowRadius = entity.getRenderSize() / 3;
+        float modelScale = entity.getRenderSize() / 3;
         float f7 = entity.prevDragonPitch + (entity.getDragonPitch() - entity.prevDragonPitch) * partialTickTime;
         matrixStackIn.mulPose(Axis.XP.rotationDegrees(f7));
-        matrixStackIn.scale(this.shadowRadius, this.shadowRadius, this.shadowRadius);
+        matrixStackIn.scale(modelScale, modelScale, modelScale);
     }
 
     @Override

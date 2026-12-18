@@ -1,4 +1,8 @@
 {
+  "config.iceandfire.dragon.happyGhastControl": "善魂操作模式",
+  "message.iceandfire.dragon_camera.hint": "骑龙第三人称视角：按住 %s，滚轮向上拉近，向下拉远",
+  "message.iceandfire.dragon_camera.third_person": "按 %s 切换到第三人称后调整距离",
+  "message.iceandfire.dragon_camera.distance": "骑龙视角距离：%s 格",
   "advancements.iceandfire.bestiary.description": "将从地牢中获取的三张手稿装订为异兽手记",
   "advancements.iceandfire.bestiary.title": "记载怪兽的书籍",
   "advancements.iceandfire.deathworm_egg.description": "获得死亡蠕虫卵",
@@ -1661,7 +1665,7 @@
   "jei.iceandfire.dragon_forge_fire": "龙炎锻炉",
   "jei.iceandfire.dragon_forge_ice": "龙霜锻炉",
   "jei.iceandfire.dragon_forge_lightning": "龙霆锻炉",
-  "key.dragon_change_view": "调整第三人称视角以便骑乘",
+  "key.dragon_change_view": "调整骑龙视角距离（按住并滚动滚轮）",
   "key.dragon_down": "进行龙降",
   "key.dragon_fireAttack": "喷吐龙息",
   "key.dragon_strike": "发动龙袭",

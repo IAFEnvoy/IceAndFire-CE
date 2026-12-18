@@ -125,6 +125,97 @@ public final class IssueRegressionTests {
         helper.succeed();
     }
 
+    public static void riddenDragonLandsOnSlabEdgeWhileDescending(GameTestHelper helper) {
+        var dragon = dragonFacingObstruction(helper);
+        var rider = helper.makeMockPlayer(GameType.SURVIVAL);
+        dragon.setTame(true, false);
+        dragon.setOwnerReference(net.minecraft.world.entity.EntityReference.of(rider.getUUID()));
+        helper.assertTrue(rider.startRiding(dragon, true, false) && dragon.getControllingPassenger() == rider, "Missing rider");
+        helper.setBlock(POS, Blocks.STONE_SLAB);
+        BlockPos slab = helper.absolutePos(POS);
+        dragon.setPos(slab.getX() - 0.25, slab.getY() + 0.75, slab.getZ() + 0.5);
+        dragon.setNoGravity(true);
+        dragon.setHovering(true);
+        dragon.down(true);
+        dragon.updateRider();
+        helper.assertTrue(dragon.isHovering(), "Do not land above the slab");
+        dragon.setPos(dragon.getX(), slab.getY() + 0.5, dragon.getZ());
+        dragon.setOnGround(false);
+        dragon.updateRider();
+        helper.assertTrue(!dragon.isHovering() && !dragon.isFlying() && !dragon.isNoGravity(), "Hover landing failed");
+        rider.zza = 1;
+        dragon.setFlying(true);
+        dragon.updateRider();
+        dragon.updateRider();
+        helper.assertTrue(!dragon.isHovering() && !dragon.isFlying(), "Holding forward and down must allow walking");
+        dragon.discard();
+        helper.succeed();
+    }
+
+    public static void riddenDragonTakesOffAndFollowsPitch(GameTestHelper helper) {
+        var dragon = dragonFacingObstruction(helper);
+        var rider = helper.makeMockPlayer(GameType.SURVIVAL);
+        dragon.setTame(true, false);
+        dragon.setOwnerReference(net.minecraft.world.entity.EntityReference.of(rider.getUUID()));
+        helper.assertTrue(rider.startRiding(dragon, true, false) && dragon.getControllingPassenger() == rider, "Missing rider");
+        helper.setBlock(POS.below(), Blocks.STONE);
+        BlockPos floor = helper.absolutePos(POS);
+        dragon.setPos(floor.getX() + 0.5, floor.getY(), floor.getZ() + 0.5);
+        var mode = com.iafenvoy.iceandfire.config.IafCommonConfig.INSTANCE.dragon.happyGhastControl;
+        boolean previous = mode.getValue();
+        try {
+            for (boolean enabled : new boolean[]{false, true}) {
+                mode.setValue(enabled);
+                rider.zza = 1;
+                rider.setXRot(45);
+                dragon.up(true);
+                for (int i = 0; i < 22; i++) dragon.updateRider();
+                helper.assertTrue(dragon.isFlying() && dragon.getFlightInput(rider, 1, 0).y > 0, "W + jump must take off while looking down");
+                dragon.up(false);
+                Vec3 forward = dragon.getFlightInput(rider, 1, 0.4);
+                Vec3 reverse = dragon.getFlightInput(rider, -1, 0);
+                helper.assertTrue(forward.x == 0.4 && forward.z > 0 && reverse.z < 0, "Preserve strafe and signed movement");
+                helper.assertTrue(enabled ? forward.y < -0.7 && reverse.y > 0.7 : forward.y == 0 && reverse.y == 0, "Unexpected pitch control");
+                rider.setXRot(-45);
+                helper.assertTrue(enabled ? dragon.getFlightInput(rider, 1, 0).y > 0.7 : dragon.getFlightInput(rider, 1, 0).y == 0, "Upward view");
+                dragon.down(true);
+                helper.assertTrue(dragon.getFlightInput(rider, 1, 0).y == -1, "X overrides pitch");
+                dragon.updateRider();
+                helper.assertTrue(!dragon.isFlying() && !dragon.isHovering(), "X must land");
+                dragon.down(false);
+            }
+        } finally {
+            mode.setValue(previous);
+            dragon.discard();
+        }
+        helper.succeed();
+    }
+
+    public static void riddenWalkingInterruptsBothRoars(GameTestHelper helper) {
+        var dragon = dragonFacingObstruction(helper);
+        var rider = helper.makeMockPlayer(GameType.SURVIVAL);
+        dragon.setTame(true, false);
+        dragon.setOwnerReference(net.minecraft.world.entity.EntityReference.of(rider.getUUID()));
+        helper.assertTrue(rider.startRiding(dragon, true, false) && dragon.getControllingPassenger() == rider, "Missing rider");
+        dragon.setAnimation(DragonBaseEntity.ANIMATION_ROAR);
+        dragon.setAnimationTick(5);
+        rider.zza = 1;
+        dragon.updateRider();
+        helper.assertTrue(dragon.getAnimation() == DragonBaseEntity.NO_ANIMATION && dragon.getAnimationTick() == 0, "Walking must interrupt a roar");
+        dragon.roar();
+        helper.assertTrue(dragon.getAnimation() == DragonBaseEntity.NO_ANIMATION, "Cannot start roaring while walking");
+        dragon.setAnimation(DragonBaseEntity.ANIMATION_EPIC_ROAR);
+        rider.zza = 0;
+        rider.xxa = 1;
+        dragon.updateRider();
+        helper.assertTrue(dragon.getAnimation() == DragonBaseEntity.NO_ANIMATION, "Strafing must interrupt an epic roar");
+        dragon.setAnimation(DragonBaseEntity.ANIMATION_BITE);
+        dragon.updateRider();
+        helper.assertTrue(dragon.getAnimation() == DragonBaseEntity.ANIMATION_BITE, "Do not interrupt biting");
+        dragon.discard();
+        helper.succeed();
+    }
+
     public static void riddenDragonCanClearAForwardObstacle(GameTestHelper helper) {
         var dragon = dragonFacingObstruction(helper);
         var rider = helper.makeMockPlayer(GameType.SURVIVAL);

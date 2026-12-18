@@ -9,7 +9,11 @@ import com.iafenvoy.iceandfire.render.entity.feature.DragonRiderFeatureRenderer;
 import com.iafenvoy.iceandfire.render.misc.LightningBoltData;
 import com.iafenvoy.iceandfire.render.misc.LightningRenderer;
 import com.mojang.blaze3d.vertex.PoseStack;
-import net.minecraft.client.CameraType;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
+import net.neoforged.neoforge.client.event.InputEvent;
+import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
+import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.player.RemotePlayer;
@@ -30,21 +34,53 @@ import java.util.concurrent.CopyOnWriteArrayList;
 
 @EventBusSubscriber(Dist.CLIENT)
 public final class ClientEvents {
-    public static int currentView = 0;
+    private static final float MIN_DISTANCE = 2F;
+    private static float cameraDistance = 4F;
     public static final CopyOnWriteArrayList<Tuple<Vec3, Vec3>> LIGHTNINGS = new CopyOnWriteArrayList<>();
+
+    private static float maxDistance(DragonBaseEntity dragon) {
+        return Math.max(12F, dragon.getRenderSize() * 5F / 3F);
+    }
 
     @SubscribeEvent
     public static void onCameraSetup(CalculateDetachedCameraDistanceEvent event) {
         Player player = Minecraft.getInstance().player;
-        if (player != null && player.getVehicle() instanceof DragonBaseEntity) {
-            float scale = ((DragonBaseEntity) player.getVehicle()).getRenderSize() / 3;
-            if (Minecraft.getInstance().options.getCameraType() == CameraType.THIRD_PERSON_BACK ||
-                    Minecraft.getInstance().options.getCameraType() == CameraType.THIRD_PERSON_FRONT) {
-                if (currentView == 1) event.setDistance(scale * 1.2F);
-                else if (currentView == 2) event.setDistance(scale * 3);
-                else if (currentView == 3) event.setDistance(scale * 5);
-            }
+        if (player != null && player.getVehicle() instanceof DragonBaseEntity dragon)
+            event.setDistance(Math.min(cameraDistance, maxDistance(dragon)));
+    }
+
+    @SubscribeEvent
+    public static void onCameraHint(RenderGuiLayerEvent.Pre event) {
+        if (!VanillaGuiLayers.OVERLAY_MESSAGE.equals(event.getName()) || !IafKeyMappings.DRAGON_CHANGE_VIEW.isDown()) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.screen != null || mc.player == null || !(mc.player.getVehicle() instanceof DragonBaseEntity dragon)) return;
+
+        // Replace only this frame's action bar, preserving any pending vanilla message.
+        event.setCanceled(true);
+        var gui = event.getGuiGraphics();
+        int center = gui.guiWidth() / 2;
+        int y = gui.guiHeight() - 72;
+        if (mc.options.getCameraType().isFirstPerson()) {
+            gui.centeredText(mc.font, Component.translatable("message.iceandfire.dragon_camera.third_person",
+                    mc.options.keyTogglePerspective.getTranslatedKeyMessage()), center, y, 0xFFFFFFFF);
+        } else {
+            gui.centeredText(mc.font, Component.translatable("message.iceandfire.dragon_camera.hint",
+                    IafKeyMappings.DRAGON_CHANGE_VIEW.getTranslatedKeyMessage()), center, y - 11, 0xFFFFFFFF);
+            gui.centeredText(mc.font, Component.translatable("message.iceandfire.dragon_camera.distance",
+                    Math.round(Math.min(cameraDistance, maxDistance(dragon)) * 10F) / 10F), center, y, 0xFFFFFFFF);
         }
+    }
+
+    @SubscribeEvent
+    public static void onCameraScroll(InputEvent.MouseScrollingEvent event) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.screen != null || mc.player == null || !(mc.player.getVehicle() instanceof DragonBaseEntity dragon)
+                || !IafKeyMappings.DRAGON_CHANGE_VIEW.isDown() || event.getScrollDeltaY() == 0) return;
+        event.setCanceled(true);
+        if (mc.options.getCameraType().isFirstPerson()) return;
+        float max = maxDistance(dragon);
+        float step = Math.max(0.5F, max / 32F);
+        cameraDistance = Mth.clamp(Math.min(cameraDistance, max) - (float) event.getScrollDeltaY() * step, MIN_DISTANCE, max);
     }
 
     @SubscribeEvent

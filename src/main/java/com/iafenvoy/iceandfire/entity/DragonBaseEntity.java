@@ -129,6 +129,7 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
     private static final EntityDataAccessor<Boolean> MODEL_DEAD = SynchedEntityData.defineId(DragonBaseEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> DEATH_STAGE = SynchedEntityData.defineId(DragonBaseEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Byte> CONTROL_STATE = SynchedEntityData.defineId(DragonBaseEntity.class, EntityDataSerializers.BYTE);
+    private static final EntityDataAccessor<Boolean> HAPPY_GHAST_CONTROL = SynchedEntityData.defineId(DragonBaseEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> TACKLE = SynchedEntityData.defineId(DragonBaseEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> AGINGDISABLED = SynchedEntityData.defineId(DragonBaseEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> COMMAND = SynchedEntityData.defineId(DragonBaseEntity.class, EntityDataSerializers.INT);
@@ -197,7 +198,7 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
     public IFChainBuffer pitch_buffer;
     public IFChainBuffer pitch_buffer_body;
     public ReversedBuffer turn_buffer;
-    public ChainBuffer tail_buffer;
+    public DragonTurnBuffer turnSmoothing;
     public int spacebarTicks;
     public int walkCycle;
     public BlockPos burningTarget;
@@ -273,7 +274,7 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
             this.pitch_buffer = new IFChainBuffer();
             this.pitch_buffer_body = new IFChainBuffer();
             this.turn_buffer = new ReversedBuffer();
-            this.tail_buffer = new ChainBuffer();
+            this.turnSmoothing = new DragonTurnBuffer();
         }
         this.legSolver = new LegSolverQuadruped(0.3F, 0.35F, 0.2F, 1.45F, 1.0F);
         this.flightManager = new IafDragonFlightManager(this);
@@ -680,6 +681,7 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
         builder.define(DEATH_STAGE, 0);
         builder.define(MODEL_DEAD, false);
         builder.define(CONTROL_STATE, (byte) 0);
+        builder.define(HAPPY_GHAST_CONTROL, false);
         builder.define(TACKLE, false);
         builder.define(AGINGDISABLED, false);
         builder.define(COMMAND, 0);
@@ -1901,6 +1903,7 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
             this.setHovering(false);
             this.setFlying(false);
         }
+        if (this.level().isClientSide()) this.stopWalkingRoar();
         AnimationHandler.INSTANCE.updateAnimations(this);
         if (this.animationTick > this.getAnimation().getDuration() && !this.level().isClientSide())
             this.animationTick = 0;
@@ -2128,18 +2131,13 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
             if (this.isHovering() || this.isFlying()) {
                 double forward = rider.zza;
                 double strafing = rider.xxa;
-                double vertical = 0;
                 float speed = (float) this.getAttributeValue(Attributes.MOVEMENT_SPEED);
                 // Bigger difference in speed for young and elder dragons
 //                float airSpeedModifier = (float) (5.2f + 1.0f * Mth.map(Math.min(this.getAgeInDays(), 125), 0, 125, 0f, 1.5f));
                 float airSpeedModifier = (float) (5.2f + 1.0f * Mth.map(speed, this.minimumSpeed, this.maximumSpeed, 0f, 1.5f));
                 // Apply speed mod
                 speed *= airSpeedModifier;
-                // Set flag for logic and animation
-                if (forward > 0) {
-                    this.setFlying(true);
-                    this.setHovering(false);
-                }
+                // updateRider owns the synced flight flags, including the transition to walking.
                 // Rider controlled tackling
                 //                } else if (this.getXRot() > 10 && this.getDeltaMovement().length() > 1.0d) {
                 //                    this.setDiving(true);
@@ -2154,17 +2152,6 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
                     forward *= rider.zza > 0 ? 1.0f : 0.5f;
                     // Slower on going sideways
                     strafing *= 0.4f;
-                    // Flight stamina: a tired dragon cannot climb, it can only lose altitude
-                    if (this.isFlightStaminaEnabled() && this.isGliding())
-                        vertical = -1f;
-                    else if (this.isGoingUp() && !this.isGoingDown())
-                        vertical = 1f;
-                    else if (this.isGoingDown() && !this.isGoingUp())
-                        vertical = -1f;
-                        // Damp the vertical motion so the dragon's head is more responsive to the control
-                    else
-                        this.isLocalInstanceAuthoritative();
-                    // this.setDeltaMovement(this.getDeltaMovement().multiply(1.0f, 0.8f, 1.0f));
                 } else {
                     // Mouse controlled yaw and pitch
                     speed *= 1.5f;
@@ -2173,25 +2160,6 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
                     // Todo: a new and better algorithm much like elytra flying
                     this.glidingSpeedBonus = (float) Mth.clamp(this.glidingSpeedBonus + this.getDeltaMovement().y * -0.05d, -0.8d, 1.5d);
                     speed += this.glidingSpeedBonus;
-                    // Try to match the moving vector to the rider's look vector
-                    forward = Mth.abs(Mth.cos(this.getXRot() * ((float) Math.PI / 180F)));
-                    vertical = Mth.abs(Mth.sin(this.getXRot() * ((float) Math.PI / 180F)));
-                    // Pitch is still responsive to spacebar and x key
-                    if (this.isGoingUp() && !this.isGoingDown())
-                        vertical = Math.max(vertical, 0.5);
-                    else if (this.isGoingDown() && !this.isGoingUp())
-                        vertical = Math.min(vertical, -0.5);
-                    else if (this.isGoingUp() && this.isGoingDown())
-                        vertical = 0;
-                        // X rotation takes minus on looking upward
-                    else if (this.getXRot() < 0)
-                        vertical *= 1;
-                    else if (this.getXRot() > 0)
-                        vertical *= -1;
-                    else
-                        this.isLocalInstanceAuthoritative();
-                    // this.setDeltaMovement(this.getDeltaMovement().multiply(1.0f, 0.8f, 1.0f));
-
                 }
                 // Speed bonus damping
                 this.glidingSpeedBonus -= (float) (this.glidingSpeedBonus * 0.01d);
@@ -2202,7 +2170,7 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
                     flyingSpeed = speed * 0.1F;
                     this.setSpeed(flyingSpeed);
 
-                    this.moveRelative(flyingSpeed, new Vec3(strafing, vertical, forward));
+                    this.moveRelative(flyingSpeed, this.getFlightInput(rider, forward, strafing));
                     this.move(MoverType.SELF, this.getDeltaMovement());
                     this.setDeltaMovement(this.getDeltaMovement().multiply(new Vec3(0.9, 0.9, 0.9)));
 
@@ -2338,6 +2306,39 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
         }
     }
 
+    // moveRelative applies yaw. Pitch only affects the signed forward axis, never strafing.
+    public Vec3 getFlightInput(LivingEntity rider, double forward, double strafe) {
+        boolean lookFlight = rider instanceof Player && this.entityData.get(HAPPY_GHAST_CONTROL);
+        double vertical = 0;
+        if (this.gliding && !lookFlight) {
+            float pitch = this.getXRot() * Mth.DEG_TO_RAD;
+            forward = Mth.abs(Mth.cos(pitch));
+            vertical = -Mth.sin(pitch);
+            if (this.isGoingUp() && this.isGoingDown()) vertical = 0;
+            else if (this.isGoingUp()) vertical = Math.max(Math.abs(vertical), 0.5);
+            else if (this.isGoingDown()) vertical = -0.5;
+        } else {
+            if (lookFlight) {
+                float pitch = rider.getXRot() * Mth.DEG_TO_RAD;
+                vertical = -forward * Mth.sin(pitch);
+                forward *= Mth.cos(pitch);
+            }
+            if (this.isGoingUp() && this.isGoingDown()) vertical = 0;
+            else if (this.isGoingUp()) vertical = 1;
+            else if (this.isGoingDown()) vertical = -1;
+            if (this.isFlightStaminaEnabled() && this.isGliding()) vertical = -1;
+        }
+        return new Vec3(strafe, vertical, forward);
+    }
+
+    private boolean hasLandingSupport() {
+        // Vehicle packets can report zero vertical motion after the client resolves a collision.
+        // Check the entire footprint, including partial blocks and ledges away from the center.
+        AABB box = this.getBoundingBox();
+        AABB feet = new AABB(box.minX, box.minY - 0.01, box.minZ, box.maxX, box.minY, box.maxZ);
+        return this.level().getBlockCollisions(this, feet).iterator().hasNext();
+    }
+
     private void clearRiddenObstructions(Player rider) {
         if (this.level().isClientSide()) return;
         // The local client sends its resolved vehicle position. The server may never see the rejected movement.
@@ -2361,6 +2362,8 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
         Entity controllingPassenger = this.getControllingPassenger();
 
         if (controllingPassenger instanceof Player rider) {
+            // Flight movement is simulated by the riding client. Sync the server's choice.
+            this.entityData.set(HAPPY_GHAST_CONTROL, IafCommonConfig.INSTANCE.dragon.happyGhastControl.getValue());
             this.clearRiddenObstructions(rider);
             this.hoverTicks = 0;
             this.flyTicks = 0;
@@ -2381,7 +2384,7 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
                 this.spacebarTicks--;
             }
             // Hold spacebar 1 sec to take off
-            if (this.spacebarTicks > 20 && this.getOwner() != null && this.getPassengers().contains(this.getOwner()) && !this.isFlying() && !this.isHovering()) {
+            if (this.spacebarTicks > 20 && rider.getUUID().equals(this.getDragonOwnerId()) && !this.isFlying() && !this.isHovering()) {
                 if (!this.isInWater()) {
                     this.setHovering(true);
                     this.spacebarTicks = 0;
@@ -2397,17 +2400,18 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
                     this.setFlying(false);
                     this.setHovering(true);
                 }
-                // Hitting terrain with big angle of attack
-                if (!this.isOverAir() && this.isFlying() && rider.getXRot() > 10 && !this.isInWater()) {
-                    this.setHovering(false);
-                    this.setFlying(false);
-                }
-                // Dragon landing
-                if (!this.isOverAir() && (this.isGoingDown() || this.isFlightStaminaEnabled() && this.isGliding()) && !this.isInWater()) {
+                boolean landing = this.isGoingDown() || this.isFlightStaminaEnabled() && this.isGliding()
+                        || !this.isGoingUp() && this.isFlying() && rider.getXRot() > 10;
+                if (landing && !this.isInWater() && this.hasLandingSupport()) {
                     this.setFlying(false);
                     this.setHovering(false);
+                    this.setNoGravity(false);
+                    this.spacebarTicks = 0;
+                    this.glidingSpeedBonus = 0;
                 }
             }
+
+            this.stopWalkingRoar();
 
             // Dragon tackle attack
             if (this.isTackling()) {
@@ -2594,8 +2598,23 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
 
     public abstract SoundEvent getRoarSound();
 
+    private boolean isRiddenWalking() {
+        if (!(this.getControllingPassenger() instanceof Player rider) || this.isFlying() || this.isHovering()
+                || this.isInWater() || this.isInLava()) return false;
+        // The server can receive rider input before the vehicle position changes.
+        return rider.zza != 0 || rider.xxa != 0 || Mth.square(this.getX() - this.xo) + Mth.square(this.getZ() - this.zo) > 1.0E-4;
+    }
+
+    private void stopWalkingRoar() {
+        Animation animation = this.getAnimation();
+        if ((animation != ANIMATION_ROAR && animation != ANIMATION_EPIC_ROAR) || !this.isRiddenWalking()) return;
+        this.setAnimationTick(0);
+        if (this.level().isClientSide()) this.setAnimation(NO_ANIMATION);
+        else AnimationHandler.INSTANCE.sendAnimationMessage(this, NO_ANIMATION);
+    }
+
     public void roar() {
-        if (GorgonEntity.isStoneMob(this) || this.isModelDead()) {
+        if (this.isRiddenWalking() || GorgonEntity.isStoneMob(this) || this.isModelDead()) {
             return;
         }
         if (this.random.nextBoolean()) {

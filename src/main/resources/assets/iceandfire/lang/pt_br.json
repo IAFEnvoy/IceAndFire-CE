@@ -1,4 +1,8 @@
 {
+  "config.iceandfire.dragon.happyGhastControl": "Controles de voo do ghast feliz",
+  "message.iceandfire.dragon_camera.hint": "Em terceira pessoa, segure %s e role para cima para aproximar ou para baixo para afastar",
+  "message.iceandfire.dragon_camera.third_person": "Pressione %s para mudar para terceira pessoa",
+  "message.iceandfire.dragon_camera.distance": "Distância da câmera: %s blocos",
   "advancements.iceandfire.bestiary.description": "Usando 3 manuscritos encontrados em masmorras, fabrique um bestiário",
   "advancements.iceandfire.bestiary.title": "Livro dos Monstros",
   "advancements.iceandfire.deathworm_egg.description": "Obtenha um ovo de verme da areia",
@@ -1594,7 +1598,7 @@
   "jei.iceandfire.dragon_forge_fire": "Forja de Dragão de Fogo",
   "jei.iceandfire.dragon_forge_ice": "Forja de Dragão de Gelo",
   "jei.iceandfire.dragon_forge_lightning": "Forja de Dragão de Raio",
-  "key.dragon_change_view": "Mudar câmera de 3ª pessoa do dragão",
+  "key.dragon_change_view": "Distância da câmera ao montar um dragão",
   "key.dragon_down": "Descer Dragão",
   "key.dragon_fireAttack": "Sopro do Dragão",
   "key.dragon_strike": "Golpe de Dragão",
