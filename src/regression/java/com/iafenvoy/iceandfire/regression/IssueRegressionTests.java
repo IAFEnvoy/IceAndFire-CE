@@ -14,21 +14,35 @@ import com.iafenvoy.iceandfire.world.DragonPosWorldData;
 import com.iafenvoy.iceandfire.world.DragonSummoning;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.IntTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.ProblemReporter;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.LoomMenu;
 import net.minecraft.world.inventory.SimpleContainerData;
+import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.PathNavigationRegion;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.entity.MoverType;
+import net.minecraft.world.level.pathfinder.Node;
+import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.pathfinder.PathType;
+import net.minecraft.world.level.storage.TagValueInput;
 
 @net.neoforged.fml.common.EventBusSubscriber
 public final class IssueRegressionTests {
@@ -78,6 +92,190 @@ public final class IssueRegressionTests {
     }
 
     private static final BlockPos POS = new BlockPos(3, 2, 3);
+
+    public static void wanderingDragonLeavesRoostBlocksIntact(GameTestHelper helper) {
+        var dragon = dragonFacingObstruction(helper);
+        helper.setBlock(POS, Blocks.STONE);
+        dragon.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.STEP_HEIGHT).setBaseValue(0);
+        helper.setBlock(POS.north(2), Blocks.STONE);
+        dragon.move(MoverType.SELF, Vec3.ZERO);
+        dragon.move(MoverType.SELF, new Vec3(0.75, 0, 0));
+        helper.assertTrue(dragon.horizontalCollision, "The wandering dragon must reach the obstacle");
+        helper.assertTrue(helper.getBlockState(POS).is(Blocks.STONE), "Unexpected block at " + POS);
+        helper.assertTrue(helper.getBlockState(POS.north(2)).is(Blocks.STONE), "Unexpected block at " + POS.north(2));
+        dragon.discard();
+        helper.succeed();
+    }
+
+    public static void pursuingDragonBreaksOnlyTheBlockInItsWay(GameTestHelper helper) {
+        var dragon = dragonFacingObstruction(helper);
+        var target = helper.spawnWithNoFreeWill(EntityType.PIG, POS.east(2));
+        dragon.setTarget(target);
+        helper.setBlock(POS, Blocks.STONE);
+        dragon.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.STEP_HEIGHT).setBaseValue(0);
+        helper.setBlock(POS.north(2), Blocks.STONE);
+        dragon.move(MoverType.SELF, new Vec3(0, 0, 0.25));
+        helper.assertTrue(helper.getBlockState(POS).is(Blocks.STONE), "Unexpected block at " + POS);
+        dragon.move(MoverType.SELF, new Vec3(0.75, 0, 0));
+        helper.assertTrue(dragon.horizontalCollision, "The chasing dragon must reach the obstacle");
+        helper.assertTrue(helper.getBlockState(POS).is(Blocks.AIR), "Unexpected block at " + POS);
+        helper.assertTrue(helper.getBlockState(POS.north(2)).is(Blocks.STONE), "Unexpected block at " + POS.north(2));
+        target.discard();
+        dragon.discard();
+        helper.succeed();
+    }
+
+    public static void riddenDragonCanClearAForwardObstacle(GameTestHelper helper) {
+        var dragon = dragonFacingObstruction(helper);
+        var rider = helper.makeMockPlayer(GameType.SURVIVAL);
+        dragon.setTame(true, false);
+        dragon.setOwnerReference(net.minecraft.world.entity.EntityReference.of(rider.getUUID()));
+        helper.assertTrue(rider.startRiding(dragon, true, false) && dragon.getControllingPassenger() == rider,
+                "The player must control the dragon");
+        helper.setBlock(POS, Blocks.STONE);
+        dragon.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.STEP_HEIGHT).setBaseValue(0);
+        // The client stops at the wall and sends no blocked displacement. The server still receives forward input.
+        BlockPos wall = helper.absolutePos(POS);
+        dragon.setPos(wall.getX() - (dragon.getBoundingBox().maxX - dragon.getX()) - 0.01, wall.getY(), wall.getZ() + 0.5);
+        rider.setYRot(-90);
+        rider.zza = 1;
+        dragon.updateRider();
+        helper.assertTrue(helper.getBlockState(POS).is(Blocks.AIR), "Unexpected block at " + POS);
+        dragon.discard();
+        helper.succeed();
+    }
+
+    public static void pursuingDragonDoesNotBreakAChestThatBlocksMovement(GameTestHelper helper) {
+        var dragon = dragonFacingObstruction(helper);
+        var target = helper.spawnWithNoFreeWill(EntityType.PIG, POS.east(2));
+        dragon.setTarget(target);
+        helper.setBlock(POS, Blocks.CHEST);
+        helper.assertTrue(helper.getBlockState(POS).is(com.iafenvoy.iceandfire.registry.tag.IafBlockTags.DRAGON_BLOCK_BREAK_BLACKLIST),
+                "The roost chest must be in the dragon block-break blacklist");
+        dragon.move(MoverType.SELF, new Vec3(0.75, 0, 0));
+        helper.assertTrue(dragon.horizontalCollision, "The chest must block movement");
+        helper.assertTrue(helper.getBlockState(POS).is(Blocks.CHEST), "Unexpected block at " + POS);
+        target.discard();
+        dragon.discard();
+        helper.succeed();
+    }
+
+    public static void stuckDragonRequiresAContinuouslyBlockedPath(GameTestHelper helper) {
+        var dragon = dragonFacingObstruction(helper);
+        dragon.setNoGravity(true);
+        helper.setBlock(POS, Blocks.STONE);
+        dragon.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.STEP_HEIGHT).setBaseValue(0);
+        BlockPos destination = helper.absolutePos(POS.east(3));
+        Path path = new Path(java.util.List.of(new Node(destination.getX(), destination.getY(), destination.getZ())), destination, true);
+        helper.assertTrue(dragon.getNavigation().moveTo(path, 1), "The dragon must have an active path");
+        helper.onEachTick(() -> {
+            dragon.move(MoverType.SELF, new Vec3(0.75, 0, 0));
+            dragon.setNoGravity(true);
+            if (helper.getTick() < 80) {
+                helper.assertTrue(helper.getBlockState(POS).is(Blocks.STONE), "Unexpected block at " + POS);
+            } else if (helper.getBlockState(POS).isAir()) {
+                dragon.discard();
+                helper.succeed();
+            }
+        });
+    }
+
+    private static DragonBaseEntity dragonFacingObstruction(GameTestHelper helper) {
+        var dragon = helper.spawnWithNoFreeWill(IafEntities.FIRE_DRAGON.get(), POS.west(2));
+        dragon.growDragon(60);
+        dragon.refreshDimensions();
+        BlockPos wall = helper.absolutePos(POS);
+        dragon.setPos(wall.getX() - (dragon.getBoundingBox().maxX - dragon.getX()) - 0.25, wall.getY(), wall.getZ() + 0.5);
+        return dragon;
+    }
+
+    public static void lightningDragonsteelArmorUsesLightningIngots(GameTestHelper helper) {
+        ItemStack lightningIngot = new ItemStack(IafItems.DRAGONSTEEL_LIGHTNING_INGOT.get());
+        ItemStack iceIngot = new ItemStack(IafItems.DRAGONSTEEL_ICE_INGOT.get());
+        for (var item : java.util.List.of(IafItems.DRAGONSTEEL_LIGHTNING_HELMET, IafItems.DRAGONSTEEL_LIGHTNING_CHESTPLATE,
+                IafItems.DRAGONSTEEL_LIGHTNING_LEGGINGS, IafItems.DRAGONSTEEL_LIGHTNING_BOOTS)) {
+            ItemStack armor = new ItemStack(item.get());
+            armor.setDamageValue(10);
+            helper.assertTrue(armor.isValidRepairItem(lightningIngot), "Lightning ingot rejected by " + armor);
+            helper.assertTrue(!armor.isValidRepairItem(iceIngot), "Ice ingot accepted by " + armor);
+        }
+        helper.succeed();
+    }
+
+    public static void loomAppliesIceAndFireBannerPatterns(GameTestHelper helper) {
+        var player = helper.makeMockPlayer(GameType.SURVIVAL);
+        var patternItems = BuiltInRegistries.ITEM.entrySet().stream()
+                .filter(entry -> entry.getKey().identifier().getNamespace().equals("iceandfire")
+                        && entry.getKey().identifier().getPath().startsWith("banner_pattern_"))
+                .toList();
+        helper.assertTrue(!patternItems.isEmpty(), "No Ice and Fire banner pattern items registered");
+        LoomMenu vanillaLoom = new LoomMenu(0, player.getInventory());
+        helper.assertTrue(vanillaLoom.getPatternSlot().mayPlace(new ItemStack(Items.CREEPER_BANNER_PATTERN)),
+                "Loom rejected a vanilla pattern after merging tags");
+        for (var entry : patternItems) {
+            var id = entry.getKey().identifier();
+            ItemStack patternItem = entry.getValue().getDefaultInstance();
+            LoomMenu loom = new LoomMenu(0, player.getInventory());
+            loom.getBannerSlot().set(new ItemStack(Items.WHITE_BANNER));
+            loom.getDyeSlot().set(new ItemStack(Items.RED_DYE));
+
+            loom.setCarried(patternItem.copy());
+            loom.clicked(loom.getPatternSlot().index, 0, ContainerInput.PICKUP, player);
+            helper.assertTrue(loom.getPatternSlot().getItem().is(entry.getValue()) && loom.getCarried().isEmpty(),
+                    "Loom rejected manual placement for " + id);
+            loom.getPatternSlot().set(ItemStack.EMPTY);
+
+            int firstInventorySlot = 4;
+            loom.getSlot(firstInventorySlot).set(patternItem);
+            loom.clicked(firstInventorySlot, 0, ContainerInput.QUICK_MOVE, player);
+            helper.assertTrue(loom.getPatternSlot().getItem().is(entry.getValue()) && !loom.getSlot(firstInventorySlot).hasItem(),
+                    "Loom rejected shift-click for " + id);
+
+            var patternId = id.withPath(id.getPath().substring("banner_pattern_".length()));
+            helper.assertTrue(loom.clickMenuButton(player, 0), "Loom offered no pattern for " + id);
+            var result = loom.getResultSlot().getItem().get(DataComponents.BANNER_PATTERNS);
+            helper.assertTrue(result != null && result.layers().size() == 1
+                            && result.layers().getFirst().pattern().is(patternId)
+                            && result.layers().getFirst().color() == DyeColor.RED,
+                    "Loom produced the wrong banner for " + id);
+        }
+        helper.succeed();
+    }
+
+    public static void dragonVariantsLoadWithSpeciesDefaults(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var lightning = IafEntities.LIGHTNING_DRAGON.get().create(level, EntitySpawnReason.COMMAND);
+        var ice = IafEntities.ICE_DRAGON.get().create(level, EntitySpawnReason.COMMAND);
+        var fire = IafEntities.FIRE_DRAGON.get().create(level, EntitySpawnReason.COMMAND);
+        helper.assertTrue(lightning.getVariant().equals("electric") && ice.getVariant().equals("blue")
+                && fire.getVariant().equals("red"), "New dragons must start with their species' colors");
+        assertSavedDragonVariant(helper, lightning, null, "electric");
+        assertSavedDragonVariant(helper, lightning, IntTag.valueOf(2), "copper");
+        assertSavedDragonVariant(helper, lightning, IntTag.valueOf(-1), "electric");
+        assertSavedDragonVariant(helper, lightning, IntTag.valueOf(99), "electric");
+        assertSavedDragonVariant(helper, lightning, StringTag.valueOf(""), "electric");
+        assertSavedDragonVariant(helper, lightning, StringTag.valueOf("bad color"), "electric");
+        assertSavedDragonVariant(helper, lightning, StringTag.valueOf("removed_color"), "electric");
+        assertSavedDragonVariant(helper, lightning, StringTag.valueOf("red"), "electric");
+        assertSavedDragonVariant(helper, lightning, StringTag.valueOf("iceandfire:black"), "black");
+        assertSavedDragonVariant(helper, ice, IntTag.valueOf(1), "white");
+        assertSavedDragonVariant(helper, fire, IntTag.valueOf(3), "gray");
+        helper.succeed();
+    }
+
+    private static void assertSavedDragonVariant(GameTestHelper helper, DragonBaseEntity dragon, Tag variant, String expected) {
+        CompoundTag tag = new CompoundTag();
+        if (variant != null) tag.put("Variant", variant);
+        dragon.load(TagValueInput.create(ProblemReporter.DISCARDING, helper.getLevel().registryAccess(), tag));
+        helper.assertTrue(dragon.getDragonColor().getName().equals(expected)
+                        && (dragon.getVariant().equals(expected) || dragon.getVariant().equals("iceandfire:" + expected)),
+                "Expected color " + expected + " for saved Variant=" + variant + ", got " + dragon.getVariant());
+    }
+
+    public static void deathWormDropsUseVariantTables(GameTestHelper helper) {
+        DeathWormLootRegression.run(helper.getLevel());
+        helper.succeed();
+    }
 
     public static void hydraHeartCuriosHonorsHealthBracketsAndDuration(GameTestHelper helper) {
         var config = com.iafenvoy.iceandfire.config.IafCommonConfig.INSTANCE.tools;

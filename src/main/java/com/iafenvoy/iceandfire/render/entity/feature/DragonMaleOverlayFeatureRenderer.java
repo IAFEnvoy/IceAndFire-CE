@@ -1,6 +1,5 @@
 package com.iafenvoy.iceandfire.render.entity.feature;
 
-import com.iafenvoy.iceandfire.data.DragonColor;
 import com.iafenvoy.iceandfire.entity.DragonBaseEntity;
 import com.iafenvoy.iceandfire.render.entity.LegacyEntityFeature;
 import com.iafenvoy.iceandfire.render.entity.LegacyMobRenderer;
@@ -22,7 +21,7 @@ public class DragonMaleOverlayFeatureRenderer<T extends DragonBaseEntity> implem
 
     @Override
     public void submit(T dragon, float partialTick, PoseStack matrixStackIn, SubmitNodeCollector collector, CameraRenderState camera, int packedLightIn, int outlineColor) {
-        Identifier texture = DragonColor.getById(dragon.getVariant()).getTextureProvider().getMaleOverlay();
+        Identifier texture = dragon.getDragonColor().getTextureProvider().getMaleOverlay();
         if (dragon.isMale() && !dragon.isSkeletal() && texture != null)
             ModelPose.submit(collector, matrixStackIn, RenderTypes.entityTranslucent(texture), this.model, (pose, buffer) -> {
                 PoseStack modelStack = new PoseStack();

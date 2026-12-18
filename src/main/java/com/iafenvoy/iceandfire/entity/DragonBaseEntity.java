@@ -38,6 +38,7 @@ import com.iafenvoy.uranus.util.RandomHelper;
 import com.mojang.serialization.MapCodec;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.UUIDUtil;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ItemParticleOption;
@@ -101,6 +102,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
 import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.entity.PartEntity;
@@ -209,7 +211,8 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
     public boolean usingGroundAttack = true;
     public int hoverTicks;
     public int tacklingTicks;
-    public int ticksStill;
+    private long lastBlockedNavigationTick = Long.MIN_VALUE;
+    private int blockedNavigationTicks;
     /*
         0 = ground/walking
         1 = ai flight
@@ -220,7 +223,7 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
     public boolean lookingForRoostAIFlag = false;
     public int flyHovering;
     public boolean hasHadHornUse = false;
-    public int blockBreakCounter;
+    private long nextBlockBreakTick;
     public int fireBreathTicks;
     protected boolean gliding = false;
     protected float glidingSpeedBonus = 0;
@@ -254,6 +257,7 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
     public DragonBaseEntity(EntityType<? extends DragonBaseEntity> t, Level world, DragonType type, double minimumDamage, double maximumDamage, double minimumHealth, double maximumHealth, double minimumSpeed, double maximumSpeed) {
         super(t, world);
         this.dragonType = type;
+        this.setVariant(this.dragonType.colors().getFirst().getName());
         this.minimumDamage = minimumDamage;
         this.maximumDamage = maximumDamage;
         this.minimumHealth = minimumHealth;
@@ -581,12 +585,6 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
     }
 
     @Override
-    protected void customServerAiStep(@NonNull ServerLevel level) {
-        super.customServerAiStep(level);
-        this.breakBlocks(false);
-    }
-
-    @Override
     public void checkDespawn() {
         if (IafCommonConfig.INSTANCE.dragon.canDespawn.getValue()) super.checkDespawn();
     }
@@ -898,7 +896,12 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
         this.setHunger(input.getIntOr("Hunger", 0));
         this.setAgeInTicks(input.getIntOr("AgeTicks", 0));
         this.setGender(input.getBooleanOr("Gender", false));
-        this.setVariant(input.getStringOr("Variant", ""));
+        // Old saves used an index into the species' colors instead of a name.
+        List<DragonColor> colors = this.dragonType.colors();
+        int colorIndex = input.getIntOr("Variant", 0);
+        String legacyColor = colorIndex >= 0 && colorIndex < colors.size()
+                ? colors.get(colorIndex).getName() : colors.getFirst().getName();
+        this.setVariant(input.getStringOr("Variant", legacyColor));
         this.setInSittingPose(input.getBooleanOr("Sleeping", false));
         this.setTame(input.getBooleanOr("TamedDragon", false), true);
         UUID ownerId = this.getDragonOwnerId();
@@ -1024,8 +1027,20 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
         return this.entityData.get(VARIANT);
     }
 
+    private DragonColor findVariantColor(String variant) {
+        return DragonColor.findById(variant)
+                .filter(color -> color.getType() == this.dragonType)
+                .orElse(null);
+    }
+
+    public DragonColor getDragonColor() {
+        DragonColor color = this.findVariantColor(this.getVariant());
+        return color == null ? this.dragonType.colors().getFirst() : color;
+    }
+
     public void setVariant(String variant) {
-        this.entityData.set(VARIANT, variant);
+        this.entityData.set(VARIANT, this.findVariantColor(variant) != null
+                ? variant : this.dragonType.colors().getFirst().getName());
     }
 
     public int getAgeInDays() {
@@ -1222,7 +1237,7 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
             if (this.isTame()) {
                 if (stack.is(Items.BRUSH) && IafCommonConfig.INSTANCE.dragon.enableBrushDragonScales.getValue() && this.getDragonStage() >= 3 && this.brushedTime < this.getDragonStage() * IafCommonConfig.INSTANCE.dragon.brushTimesMul.getValue()) {
                     if (this.level() instanceof ServerLevel serverWorld) {
-                        DragonColor color = DragonColor.getById(this.getVariant());
+                        DragonColor color = this.getDragonColor();
                         Vec3 pos = this.position();
                         EntityUtil.item(serverWorld, pos.x, pos.y, pos.z, new ItemStack(color.getScaleItem(), new Random().nextInt(IafCommonConfig.INSTANCE.dragon.maxBrushScalesDropPerTime.getValue()) + 1), 0);
                     }
@@ -1468,23 +1483,20 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
         return this.level().getSkyDarken() < 4 || this.getCommand() == 2;
     }
 
-    private boolean isStuck() {
-        boolean skip = this.isChained() || this.isTame();
-
-        if (skip) {
+    private boolean isNavigationStuck(Vec3 movement, long gameTime) {
+        Path path = this.getNavigation().getPath();
+        if (!IafCommonConfig.INSTANCE.dragon.digWhenStuck.getValue() || this.isTame() || this.isChained()
+                || this.isHovering() || path == null || path.isDone() || path.getEndNode() == null
+                || movement.horizontalDistanceSqr() > 0.0001) {
+            this.blockedNavigationTicks = 0;
             return false;
         }
-
-        boolean checkNavigation = this.ticksStill > 80 && this.canMove() && !this.isHovering();
-
-        if (checkNavigation) {
-            PathNavigation navigation = this.getNavigation();
-            Path path = navigation.getPath();
-
-            return !navigation.isDone() && (path == null || path.getEndNode() != null || this.blockPosition().distSqr(path.getEndNode().asBlockPos()) > 15);
+        if (this.lastBlockedNavigationTick != gameTime) {
+            this.blockedNavigationTicks = this.lastBlockedNavigationTick == gameTime - 1
+                    ? this.blockedNavigationTicks + 1 : 1;
+            this.lastBlockedNavigationTick = gameTime;
         }
-
-        return false;
+        return this.blockedNavigationTicks > 80;
     }
 
     public boolean isOverAir() {
@@ -1506,85 +1518,64 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
         return this.getY() > IafCommonConfig.INSTANCE.dragon.maxFlight.getValue();
     }
 
-    private int calculateDownY() {
-        if (this.getNavigation().getPath() != null) {
-            Path path = this.getNavigation().getPath();
-            Vec3 p = path.getEntityPosAtNode(this, Math.min(path.getNodeCount() - 1, path.getNextNodeIndex() + 1));
-            if (p.y < this.getY() - 1) {
-                return -1;
-            }
-        }
-        return 1;
-    }
-
-    public void breakBlock(final BlockPos position) {
-        if (this.getDragonStage() <= IafCommonConfig.INSTANCE.dragon.minStageToBreakBlocks.getValue())
+    public void breakBlock(BlockPos position) {
+        if (this.level().isClientSide() || this.getDragonStage() <= IafCommonConfig.INSTANCE.dragon.minStageToBreakBlocks.getValue())
             return;
-        if (NeoForge.EVENT_BUS.post(new GriefBreakBlockEvent(this, position.getX(), position.getY(), position.getZ())).isCanceled())
-            return;
-
-        final BlockState state = this.level().getBlockState(position);
-        if (!DragonUtils.canGrief(this, state)) return;
-        final float hardness = IafCommonConfig.INSTANCE.dragon.griefing.getValue() || this.getDragonStage() <= 3 ? 2.0F : 5.0F;
-        if (this.isBreakable(position, state, hardness, this)) {
+        BlockState state = this.level().getBlockState(position);
+        float hardness = IafCommonConfig.INSTANCE.dragon.griefing.getValue() || this.getDragonStage() <= 3 ? 2.0F : 5.0F;
+        if (this.isBreakable(position, state, hardness, this)
+                && !NeoForge.EVENT_BUS.post(new GriefBreakBlockEvent(this, position.getX(), position.getY(), position.getZ())).isCanceled()) {
             this.setDeltaMovement(this.getDeltaMovement().multiply(0.6F, 1, 0.6F));
-            if (!this.level().isClientSide()) {
-                this.level().destroyBlock(position, !state.is(IafBlockTags.DRAGON_BLOCK_BREAK_NO_DROPS) && this.random.nextFloat() <= IafCommonConfig.INSTANCE.dragon.blockBreakingDropChance.getValue());
-            }
+            this.level().destroyBlock(position, !state.is(IafBlockTags.DRAGON_BLOCK_BREAK_NO_DROPS)
+                    && this.random.nextFloat() <= IafCommonConfig.INSTANCE.dragon.blockBreakingDropChance.getValue());
         }
     }
 
-    public void breakBlocks(boolean force) {
-        boolean doBreak = force;
+    private void breakMovementObstructions(AABB finalBounds, Vec3 requested, Vec3 moved) {
+        boolean hitWall = Math.abs(requested.x - moved.x) > 1.0E-5 || Math.abs(requested.z - moved.z) > 1.0E-5;
+        boolean hitCeiling = requested.y > 0 && requested.y - moved.y > 1.0E-5 && (this.isFlying() || this.isHovering());
+        if (!hitWall && !hitCeiling) return;
+        if (!(this.level() instanceof ServerLevel level) || this.isModelDead() || this.getDragonStage() < 3
+                || !level.getGameRules().get(GameRules.MOB_GRIEFING)
+                || !(DragonUtils.canGrief(this) || DragonUtils.canSoftGrief(this))) return;
 
-        if (this.blockBreakCounter > 0 || IafCommonConfig.INSTANCE.dragon.breakBlockCooldown.getValue() == 0) {
-            --this.blockBreakCounter;
-            if (this.blockBreakCounter == 0 || IafCommonConfig.INSTANCE.dragon.breakBlockCooldown.getValue() == 0)
-                doBreak = true;
+        long gameTime = level.getGameTime();
+        boolean ridden = this.getControllingPassenger() != null;
+        if (!ridden && !this.canMove()) return;
+        LivingEntity target = this.getTarget();
+        boolean pursuing = target != null && target.isAlive();
+        if (!ridden && !pursuing && (!hitWall || !this.isNavigationStuck(moved, gameTime))) return;
+        if (gameTime < this.nextBlockBreakTick) return;
+        this.blockedNavigationTicks = 0;
+        this.nextBlockBreakTick = gameTime + IafCommonConfig.INSTANCE.dragon.breakBlockCooldown.getValue();
+
+        if (hitCeiling && (ridden || pursuing)) {
+            this.breakBlocksAtCollisionFace(finalBounds.move(-moved.x, 0, -moved.z), Direction.Axis.Y, requested.y - moved.y);
         }
-
-        if (doBreak) {
-            if (this.level() instanceof ServerLevel serverLevel && serverLevel.getGameRules().get(GameRules.MOB_GRIEFING)) {
-                if (DragonUtils.canGrief(this) || DragonUtils.canSoftGrief(this)) {
-                    // TODO :: make `force` ignore the dragon stage?
-                    if (!this.isModelDead() && this.getDragonStage() >= 3 && (this.canMove() || this.getControllingPassenger() != null)) {
-                        final int bounds = 1;
-                        final int flightModifier = this.isFlying() && this.getTarget() != null ? -1 : 1;
-                        final int yMinus = this.calculateDownY();
-                        AABB collisionBounds = this.getMultipartBoundingBox();
-                        BlockPos.betweenClosedStream(
-                                (int) Math.floor(collisionBounds.minX) - bounds,
-                                (int) Math.floor(collisionBounds.minY) + yMinus,
-                                (int) Math.floor(collisionBounds.minZ) - bounds,
-                                (int) Math.floor(collisionBounds.maxX) + bounds,
-                                (int) Math.floor(collisionBounds.maxY) + bounds + flightModifier,
-                                (int) Math.floor(collisionBounds.maxZ) + bounds
-                        ).forEach(this::breakBlock);
-                    }
-                }
-            }
+        if (!hitWall) return;
+        // Vanilla clips the larger horizontal component first. Recover the bounding box at each collision.
+        if (Math.abs(requested.x) < Math.abs(requested.z)) {
+            this.breakBlocksAtCollisionFace(finalBounds.move(-moved.x, 0, 0), Direction.Axis.Z, requested.z - moved.z);
+            this.breakBlocksAtCollisionFace(finalBounds, Direction.Axis.X, requested.x - moved.x);
+        } else {
+            this.breakBlocksAtCollisionFace(finalBounds.move(0, 0, -moved.z), Direction.Axis.X, requested.x - moved.x);
+            this.breakBlocksAtCollisionFace(finalBounds, Direction.Axis.Z, requested.z - moved.z);
         }
     }
 
-    /**
-     * Returns the collision area occupied by the dragon body and all of its multipart hitboxes.
-     */
-    private AABB getMultipartBoundingBox() {
-        AABB bounds = this.getBoundingBox();
-        for (PartEntity<?> part : this.getParts()) {
-            if (part != null && !part.isRemoved()) {
-                AABB partBounds = part.getBoundingBox();
-                bounds = new AABB(
-                        Math.min(bounds.minX, partBounds.minX),
-                        Math.min(bounds.minY, partBounds.minY),
-                        Math.min(bounds.minZ, partBounds.minZ),
-                        Math.max(bounds.maxX, partBounds.maxX),
-                        Math.max(bounds.maxY, partBounds.maxY),
-                        Math.max(bounds.maxZ, partBounds.maxZ)
-                );
-            }
+    private void breakBlocksAtCollisionFace(AABB bounds, Direction.Axis axis, double blockedMovement) {
+        if (Math.abs(blockedMovement) < 1.0E-5) return;
+        double probe = Math.copySign(1.0E-5, blockedMovement);
+        AABB search = bounds.expandTowards(axis == Direction.Axis.X ? probe : 0,
+                axis == Direction.Axis.Y ? probe : 0, axis == Direction.Axis.Z ? probe : 0);
+        CollisionContext context = CollisionContext.of(this);
+        for (BlockPos pos : BlockPos.betweenClosed(BlockPos.containing(search.minX, search.minY, search.minZ),
+                BlockPos.containing(search.maxX, search.maxY, search.maxZ))) {
+            BlockState state = this.level().getBlockState(pos);
+            double clearance = state.getCollisionShape(this.level(), pos, context)
+                    .move(pos.getX(), pos.getY(), pos.getZ()).collide(axis, bounds, probe);
+            if (Math.abs(clearance) < Math.abs(probe)) this.breakBlock(pos);
         }
-        return bounds;
     }
 
     @SuppressWarnings("deprecation")
@@ -1846,10 +1837,6 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
         Profiler.get().pop();
 
         if (!this.level().isClientSide()) {
-            if (IafCommonConfig.INSTANCE.dragon.digWhenStuck.getValue() && this.isStuck()) {
-                this.breakBlocks(true);
-                this.resetStuck();
-            }
             if (IafCommonConfig.INSTANCE.dragon.destroyBoats.getValue()) {
                 this.destroyBoats();
             }
@@ -1899,10 +1886,6 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
         }
     }
 
-
-    private void resetStuck() {
-        this.ticksStill = 0;
-    }
 
     @Override
     public void aiStep() {
@@ -2355,6 +2338,21 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
         }
     }
 
+    private void clearRiddenObstructions(Player rider) {
+        if (this.level().isClientSide()) return;
+        // The local client sends its resolved vehicle position. The server may never see the rejected movement.
+        Vec3 horizontal = rider instanceof ServerPlayer serverPlayer ? serverPlayer.getLastClientMoveIntent()
+                : new Vec3(rider.xxa, 0, rider.zza).yRot(-rider.getYRot() * Mth.DEG_TO_RAD);
+        boolean flying = this.isFlying() || this.isHovering();
+        double upward = flying && this.isGoingUp() && !this.isGoingDown() ? 1 : 0;
+        Vec3 intent = new Vec3(horizontal.x, upward, horizontal.z).normalize().scale(0.0625);
+        if (intent.lengthSqr() == 0) return;
+
+        AABB bounds = this.getBoundingBox();
+        Vec3 moved = Entity.collideBoundingBox(this, intent, bounds, this.level(), List.of());
+        this.breakMovementObstructions(bounds.move(moved), intent, moved);
+    }
+
     /**
      * Rider logic from {@link IafDragonLogic#updateDragonServer()} <br>
      * Updates when rider is onboard
@@ -2363,7 +2361,7 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
         Entity controllingPassenger = this.getControllingPassenger();
 
         if (controllingPassenger instanceof Player rider) {
-            this.ticksStill = 0;
+            this.clearRiddenObstructions(rider);
             this.hoverTicks = 0;
             this.flyTicks = 0;
 
@@ -2525,6 +2523,8 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
             pPos = new Vec3(0, pPos.y(), 0);
         }
 
+        boolean checkObstructions = !this.level().isClientSide() && pType == MoverType.SELF && !this.isVehicle();
+        Vec3 start = this.position();
         if (this.isVehicle()) {
             // When riding, the server side movement check is performed in ServerGamePacketListenerImpl#handleMoveVehicle
             // verticalCollide tag might get inconsistent due to dragon's large bounding box and causes move wrongly msg
@@ -2545,6 +2545,9 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
             // The flight mgr is not ready for noGravity
             this.setNoGravity(false);
             super.move(pType, pPos);
+        }
+        if (checkObstructions && (this.horizontalCollision || this.verticalCollision && pPos.y > 0)) {
+            this.breakMovementObstructions(this.getBoundingBox(), pPos, this.position().subtract(start));
         }
     }
 

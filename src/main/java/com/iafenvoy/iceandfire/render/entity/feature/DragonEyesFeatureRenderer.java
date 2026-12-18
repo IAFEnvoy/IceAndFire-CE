@@ -1,6 +1,5 @@
 package com.iafenvoy.iceandfire.render.entity.feature;
 
-import com.iafenvoy.iceandfire.data.DragonColor;
 import com.iafenvoy.iceandfire.entity.DragonBaseEntity;
 import com.iafenvoy.iceandfire.render.entity.LegacyEntityFeature;
 import com.iafenvoy.iceandfire.render.entity.LegacyMobRenderer;
@@ -23,7 +22,7 @@ public class DragonEyesFeatureRenderer<T extends DragonBaseEntity> implements Le
     @Override
     public void submit(T entity, float partialTick, PoseStack matrices, SubmitNodeCollector collector, CameraRenderState camera, int light, int outlineColor) {
         if (!entity.shouldRenderEyes()) return;
-        Identifier eyeTexture = DragonColor.getById(entity.getVariant()).getTextureProvider().getEyesTexture(entity.getDragonStage());
+        Identifier eyeTexture = entity.getDragonColor().getTextureProvider().getEyesTexture(entity.getDragonStage());
         if (eyeTexture == null) return;
         ModelPose.submit(collector, matrices, RenderTypes.eyes(eyeTexture), this.model, (pose, buffer) -> {
             PoseStack modelStack = new PoseStack();

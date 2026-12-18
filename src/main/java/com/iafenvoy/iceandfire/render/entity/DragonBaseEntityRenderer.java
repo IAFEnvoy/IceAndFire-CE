@@ -1,6 +1,5 @@
 package com.iafenvoy.iceandfire.render.entity;
 
-import com.iafenvoy.iceandfire.data.DragonColor;
 import com.iafenvoy.iceandfire.entity.DragonBaseEntity;
 import com.iafenvoy.iceandfire.render.entity.feature.*;
 import com.iafenvoy.uranus.client.model.TabulaModel;
@@ -49,6 +48,6 @@ public class DragonBaseEntityRenderer<T extends DragonBaseEntity> extends Legacy
 
     @Override
     public @NotNull Identifier getTextureLocation(DragonBaseEntity entity) {
-        return DragonColor.getById(entity.getVariant()).getTextureProvider().getTextureByEntity(entity);
+        return entity.getDragonColor().getTextureProvider().getTextureByEntity(entity);
     }
 }

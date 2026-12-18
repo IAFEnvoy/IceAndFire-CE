@@ -10,6 +10,7 @@ import com.iafenvoy.iceandfire.render.texture.DragonTextureProvider;
 import com.iafenvoy.uranus.util.function.MemorizeSupplier;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.Holder;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.crafting.Ingredient;
@@ -19,6 +20,7 @@ import net.neoforged.neoforge.registries.DeferredHolder;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.function.BiFunction;
 import java.util.function.Supplier;
 
@@ -65,6 +67,11 @@ public final class DragonColor {
 
     public static DragonColor getById(String id) {
         return IafRegistries.DRAGON_COLOR.get(IceAndFire.id(id)).orElseThrow().value();
+    }
+
+    public static Optional<DragonColor> findById(String id) {
+        Identifier key = Identifier.tryParse(id.contains(":") ? id : IceAndFire.MOD_ID + ":" + id);
+        return key == null ? Optional.empty() : IafRegistries.DRAGON_COLOR.get(key).map(Holder::value);
     }
 
     public DragonTextureProvider getTextureProvider() {
