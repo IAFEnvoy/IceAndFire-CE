@@ -130,8 +130,9 @@ public abstract class DragonTabulaModelAnimator<T extends DragonBaseEntity> exte
 
         if (entity.turn_buffer != null && !entity.isVehicle() && !entity.isPassenger() && entity.isBreathingFire())
             entity.turn_buffer.applyChainSwingBuffer(this.neckParts);
-        if (entity.tail_buffer != null && !entity.isPassenger())
-            entity.tail_buffer.applyChainSwingBuffer(this.tailPartsWBody);
+        if (entity.turnSmoothing != null && !entity.isPassenger())
+            for (int i = 0; i < this.tailParts.length; i++)
+                this.tailParts[i].rotateAngleY += entity.turnSmoothing.bendRadians(i, partialTick);
         if (entity.roll_buffer != null && entity.pitch_buffer_body != null && entity.pitch_buffer != null)
             if (entity.flyProgress > 0 || entity.hoverProgress > 0) {
                 entity.roll_buffer.applyChainFlapBuffer(model.getCube("BodyUpper"));

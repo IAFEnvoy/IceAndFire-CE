@@ -13,7 +13,7 @@ import org.jetbrains.annotations.NotNull;
 
 public class DragonBaseEntityRenderer<T extends DragonBaseEntity> extends MobRenderer<T, TabulaModel<T>> {
     public DragonBaseEntityRenderer(EntityRendererProvider.Context context, TabulaModel<T> model) {
-        super(context, model, 0.0025F);
+        super(context, model, 0.5F); // MobRenderer already scales the shadow by the dragon's age.
         this.addLayer(new DragonMaleOverlayFeatureRenderer<>(this));
         this.addLayer(new DragonEyesFeatureRenderer<>(this));
         this.addLayer(new DragonRiderFeatureRenderer<>(this, false));
@@ -22,11 +22,18 @@ public class DragonBaseEntityRenderer<T extends DragonBaseEntity> extends MobRen
     }
 
     @Override
+    protected void setupRotations(T dragon, PoseStack pose, float age, float bodyYaw, float partialTick, float scale) {
+        if (dragon.turnSmoothing != null && !dragon.isModelDead() && !dragon.isPassenger() && dragon.sleepProgress == 0)
+            bodyYaw = dragon.turnSmoothing.bodyYaw(partialTick, bodyYaw);
+        super.setupRotations(dragon, pose, age, bodyYaw, partialTick, scale);
+    }
+
+    @Override
     protected void scale(DragonBaseEntity entity, PoseStack matrixStackIn, float partialTickTime) {
-        this.shadowRadius = entity.getRenderSize() / 3;
+        float modelScale = entity.getRenderSize() / 3;
         float f7 = entity.prevDragonPitch + (entity.getDragonPitch() - entity.prevDragonPitch) * partialTickTime;
         matrixStackIn.mulPose(Axis.XP.rotationDegrees(f7));
-        matrixStackIn.scale(this.shadowRadius, this.shadowRadius, this.shadowRadius);
+        matrixStackIn.scale(modelScale, modelScale, modelScale);
     }
 
     @Override

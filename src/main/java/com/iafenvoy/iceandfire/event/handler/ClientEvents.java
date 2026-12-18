@@ -14,13 +14,14 @@ import com.iafenvoy.iceandfire.render.misc.ChainRenderer;
 import com.iafenvoy.iceandfire.render.misc.CockatriceBeamRenderer;
 import com.iafenvoy.iceandfire.render.misc.FrozenStateRenderer;
 import com.mojang.blaze3d.vertex.PoseStack;
-import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.player.RemotePlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
 import net.minecraft.util.Tuple;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
@@ -32,8 +33,11 @@ import net.neoforged.api.distmarker.OnlyIn;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.CalculateDetachedCameraDistanceEvent;
+import net.neoforged.neoforge.client.event.InputEvent;
+import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
 import net.neoforged.neoforge.client.event.RenderLivingEvent;
 import net.neoforged.neoforge.client.event.RenderPlayerEvent;
+import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
@@ -44,7 +48,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 @OnlyIn(Dist.CLIENT)
 @EventBusSubscriber(Dist.CLIENT)
 public final class ClientEvents {
-    public static int currentView = 0;
+    private static final float MIN_DISTANCE = 2F;
+    private static float cameraDistance = 4F;
     public static final CopyOnWriteArrayList<Tuple<Vec3, Vec3>> LIGHTNINGS = new CopyOnWriteArrayList<>();
 
     @SubscribeEvent
@@ -56,18 +61,49 @@ public final class ClientEvents {
         }
     }
 
+    private static float maxDistance(DragonBaseEntity dragon) {
+        return Math.max(12F, dragon.getRenderSize() * 5F / 3F);
+    }
+
     @SubscribeEvent
     public static void onCameraSetup(CalculateDetachedCameraDistanceEvent event) {
         Player player = Minecraft.getInstance().player;
-        if (player != null && player.getVehicle() instanceof DragonBaseEntity) {
-            float scale = ((DragonBaseEntity) player.getVehicle()).getRenderSize() / 3;
-            if (Minecraft.getInstance().options.getCameraType() == CameraType.THIRD_PERSON_BACK ||
-                    Minecraft.getInstance().options.getCameraType() == CameraType.THIRD_PERSON_FRONT) {
-                if (currentView == 1) event.setDistance(scale * 1.2F);
-                else if (currentView == 2) event.setDistance(scale * 3);
-                else if (currentView == 3) event.setDistance(scale * 5);
-            }
+        if (player != null && player.getVehicle() instanceof DragonBaseEntity dragon)
+            event.setDistance(Math.min(cameraDistance, maxDistance(dragon)));
+    }
+
+    @SubscribeEvent
+    public static void onCameraHint(RenderGuiLayerEvent.Pre event) {
+        if (!VanillaGuiLayers.OVERLAY_MESSAGE.equals(event.getName()) || !IafKeyMappings.DRAGON_CHANGE_VIEW.isDown()) return;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.screen != null || mc.player == null || !(mc.player.getVehicle() instanceof DragonBaseEntity dragon)) return;
+
+        // Replace only this frame's action bar, preserving any pending vanilla message.
+        event.setCanceled(true);
+        var gui = event.getGuiGraphics();
+        int center = gui.guiWidth() / 2;
+        int y = gui.guiHeight() - 72;
+        if (mc.options.getCameraType().isFirstPerson()) {
+            gui.drawCenteredString(mc.font, Component.translatable("message.iceandfire.dragon_camera.third_person",
+                    mc.options.keyTogglePerspective.getTranslatedKeyMessage()), center, y, 0xFFFFFF);
+        } else {
+            gui.drawCenteredString(mc.font, Component.translatable("message.iceandfire.dragon_camera.hint",
+                    IafKeyMappings.DRAGON_CHANGE_VIEW.getTranslatedKeyMessage()), center, y - 11, 0xFFFFFF);
+            gui.drawCenteredString(mc.font, Component.translatable("message.iceandfire.dragon_camera.distance",
+                    Math.round(Math.min(cameraDistance, maxDistance(dragon)) * 10F) / 10F), center, y, 0xFFFFFF);
         }
+    }
+
+    @SubscribeEvent
+    public static void onCameraScroll(InputEvent.MouseScrollingEvent event) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.screen != null || mc.player == null || !(mc.player.getVehicle() instanceof DragonBaseEntity dragon)
+                || !IafKeyMappings.DRAGON_CHANGE_VIEW.isDown() || event.getScrollDeltaY() == 0) return;
+        event.setCanceled(true);
+        if (mc.options.getCameraType().isFirstPerson()) return;
+        float max = maxDistance(dragon);
+        float step = Math.max(0.5F, max / 32F);
+        cameraDistance = Mth.clamp(Math.min(cameraDistance, max) - (float) event.getScrollDeltaY() * step, MIN_DISTANCE, max);
     }
 
     @SubscribeEvent

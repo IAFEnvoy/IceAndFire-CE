@@ -1,11 +1,9 @@
 package com.iafenvoy.iceandfire.registry;
 
-import com.iafenvoy.iceandfire.event.handler.ClientEvents;
 import net.minecraft.client.KeyMapping;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import org.lwjgl.glfw.GLFW;
 
@@ -22,13 +20,5 @@ public final class IafKeyMappings {
         event.register(DRAGON_STRIKE);
         event.register(DRAGON_DOWN);
         event.register(DRAGON_CHANGE_VIEW);
-    }
-
-    @SubscribeEvent
-    public static void onClientTick(ClientTickEvent.Post event) {
-        if (DRAGON_CHANGE_VIEW.consumeClick()) {
-            if (ClientEvents.currentView + 1 > 3) ClientEvents.currentView = 0;
-            else ClientEvents.currentView++;
-        }
     }
 }

@@ -46,7 +46,6 @@ public class IafCommonConfig extends AutoInitConfigContainer {
 
     @SuppressWarnings("unused")
     public static class DragonConfig extends AutoInitConfigCategoryBase {
-        public final BooleanEntry allowOtherPlayerInteractions = BooleanEntry.builder("config.iceandfire.dragon.allowOtherPlayerInteractions", false).key("allowOtherPlayerInteractions").build();
         public final DoubleEntry maxHealth = DoubleEntry.builder("config.iceandfire.dragon.maxHealth", 500).min(1).key("maxHealth").build();
         public final IntegerEntry eggBornTime = IntegerEntry.builder("config.iceandfire.dragon.eggBornTime", 7200).min(0).key("eggBornTime").build();
         public final IntegerEntry maxPathingNodes = IntegerEntry.builder("config.iceandfire.dragon.maxPathingNodes", 5000).min(0).key("maxPathingNodes").build();
@@ -88,6 +87,8 @@ public class IafCommonConfig extends AutoInitConfigContainer {
         public final BooleanEntry enableBrushDragonScales = BooleanEntry.builder("config.iceandfire.dragon.enableBrushDragonScales", true).key("enableBrushDragonScales").build();
         public final IntegerEntry maxBrushScalesDropPerTime = IntegerEntry.builder("config.iceandfire.dragon.maxBrushScalesDropPerTime", 2).min(1).key("maxBrushScalesDropPerTime").build();
         public final DoubleEntry brushTimesMul = DoubleEntry.builder("config.iceandfire.dragon.brushTimesMul", 1).min(0).key("brushTimesMul").build();
+        public final BooleanEntry allowOtherPlayerInteractions = BooleanEntry.builder("config.iceandfire.dragon.allowOtherPlayerInteractions", false).key("allowOtherPlayerInteractions").build();
+        public final BooleanEntry happyGhastControl = BooleanEntry.builder("config.iceandfire.dragon.happyGhastControl", true).key("happyGhastControl").build();
         public final SeparatorEntry s3 = SeparatorEntry.builder().build();
         public final BooleanEntry lootSkull = BooleanEntry.builder("config.iceandfire.dragon.loot.skull", true).key("loot.skull").build();
         public final BooleanEntry lootHeart = BooleanEntry.builder("config.iceandfire.dragon.loot.heart", true).key("loot.heart").build();
