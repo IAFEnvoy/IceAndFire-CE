@@ -1,24 +1,19 @@
 {
   "type": "minecraft:crafting_shaped",
-  "pattern":
-  [
+  "pattern": [
     "a",
     "x",
     "x"
   ],
-  "key":
-  {
-    "x":
-    {
-      "tag": "iceandfire:dragon_steels"
+  "key": {
+    "x": {
+      "item": "iceandfire:dragonsteel_fire_ingot"
     },
-    "a":
-    {
+    "a": {
       "tag": "iceandfire:dragon_skulls"
     }
   },
-  "result":
-  {
+  "result": {
     "id": "iceandfire:legendary_dragon_seeker",
     "count": 1
   }
