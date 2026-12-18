@@ -1,17 +1,26 @@
 # Ice and Fire Community Edition 1.3.3 — Minecraft 1.20.1
 
-Changes since 1.3.2. Loader: Fabric and Forge.
+Changes since 1.3.2 (November 24, 2026). Loader: Fabric and Forge.
 
 ## Dragon riding
 
 - Forward and backward flight now follows the rider's viewing angle by default. Servers can disable happyGhastControl to restore horizontal movement.
 - Hold F7 and scroll to zoom the riding camera. The action bar hint appears only while the key is held.
-- Fixed takeoff while moving forward and improved ground detection when holding X to land.
+- You can now hold W and Space together to take off.
+- Holding X to descend now checks the full area under the dragon so it can switch back to walking on uneven ground.
 - Walking dragons no longer start or continue roaring while ridden.
-- Smoothed body turns and tail movement and corrected dragon shadow size.
+- Dragon bodies turn more smoothly. Tail segments follow the turn gradually, with the direction corrected.
+- Corrected the size of the shadow beneath dragons.
 
-## Multiplayer and dragon tracking
+## Multiplayer
 
-- Dragon screens retain the last known owner's name when the owner is offline or far away.
-- Servers can allow players to interact with other players' dragons, including feeding them. This is disabled by default.
-- Updated Dragonseeker sounds, detection chances, durability, configuration and recipes to match Dragonseeker 1.2.1.
+- Dragon screens retain the last known owner's name when the owner is offline, far away or in another dimension. The name is saved with the dragon and refreshed when the owner returns.
+- Enable `allowOtherPlayerInteractions` to let other players feed and care for owned dragons. It defaults to off. Binding and control remain exclusive to the owner.
+
+## Dragonseeker
+
+- Reworked detection to match Dragonseeker 1.2.1. The three craftable tiers now give sound cues instead of chat messages. Distance to the nearest eligible loaded dragon affects the chance and volume of a successful ping.
+- Basic, Epic and Legendary seekers have 128, 256 and 512 durability respectively. Each use costs one point, even on a miss. The Godly seeker retains coordinate readouts and never wears out.
+- Each tier has separate settings for range, ping chance, volume, pitch and whether to detect tamed dragons or corpses.
+- Craft a Legendary Dragonseeker with a dragon skull above two matching fire, ice or lightning dragonsteel ingots.
+- Updated tooltips and translations for the new controls and seeker settings.
