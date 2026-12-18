@@ -111,6 +111,7 @@ import org.jspecify.annotations.NonNull;
 
 import java.util.List;
 import java.util.Random;
+import java.util.UUID;
 
 public abstract class DragonBaseEntity extends TamableAnimal implements MenuProvider, IPassabilityNavigator, ISyncMount, IFlyingMount, IMultipartEntity, IAnimatedEntity, IDragonFlute, IDeadMob, IVillagerFear, IAnimalFear, IHasCustomizableAttributes, ICustomSizeNavigator, ICustomMoveController, IFlightStamina {
     public static final int FLIGHT_CHANCE_PER_TICK = 1500;
@@ -132,6 +133,7 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
     private static final EntityDataAccessor<Float> DRAGON_PITCH = SynchedEntityData.defineId(DragonBaseEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Boolean> CRYSTAL_BOUND = SynchedEntityData.defineId(DragonBaseEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<String> CUSTOM_POSE = SynchedEntityData.defineId(DragonBaseEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<String> OWNER_NAME = SynchedEntityData.defineId(DragonBaseEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Float> FLIGHT_STAMINA = SynchedEntityData.defineId(DragonBaseEntity.class, EntityDataSerializers.FLOAT);
     public static Animation ANIMATION_FIRECHARGE;
     public static Animation ANIMATION_EAT;
@@ -686,6 +688,7 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
         builder.define(DRAGON_PITCH, 0F);
         builder.define(CRYSTAL_BOUND, false);
         builder.define(CUSTOM_POSE, "");
+        builder.define(OWNER_NAME, "");
         // NOTE: the entity data cannot be read yet while it is being defined, so this must not call getMaxFlightStamina()
         builder.define(FLIGHT_STAMINA, (float) IafCommonConfig.INSTANCE.dragon.staminaPerStage.getValue().doubleValue());
     }
@@ -819,6 +822,40 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
         this.entityData.set(DRAGON_PITCH, this.getDragonPitch() - pitch);
     }
 
+    @Nullable
+    private UUID getDragonOwnerId() {
+        EntityReference<LivingEntity> owner = this.getOwnerReference();
+        return owner == null ? null : owner.getUUID();
+    }
+
+    public String getDragonOwnerName() {
+        return this.entityData.get(OWNER_NAME);
+    }
+
+    @Override
+    public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
+        super.onSyncedDataUpdated(key);
+        if (key == DATA_OWNERUUID_ID && this.level() instanceof ServerLevel) {
+            // A transfer must never leave the previous owner's name on the dragon.
+            this.entityData.set(OWNER_NAME, "");
+            this.refreshOwnerName(true);
+        }
+    }
+
+    private void refreshOwnerName(boolean useCache) {
+        if (!(this.level() instanceof ServerLevel level)) return;
+        UUID id = this.getDragonOwnerId();
+        if (id == null) return;
+        var server = level.getServer();
+        Player owner = server.getPlayerList().getPlayer(id);
+        if (owner != null) {
+            this.entityData.set(OWNER_NAME, owner.getGameProfile().name());
+        } else if (useCache && this.getDragonOwnerName().isEmpty()) {
+            var cache = server.services().nameToIdCache();
+            if (cache != null) cache.get(id).ifPresent(profile -> this.entityData.set(OWNER_NAME, profile.name()));
+        }
+    }
+
     @Override
     public void addAdditionalSaveData(@NotNull ValueOutput output) {
         super.addAdditionalSaveData(output);
@@ -828,6 +865,11 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
         output.putString("Variant", this.getVariant());
         output.putBoolean("Sleeping", this.isSleeping());
         output.putBoolean("TamedDragon", this.isTame());
+        UUID ownerId = this.getDragonOwnerId();
+        if (ownerId != null && !this.getDragonOwnerName().isEmpty()) {
+            output.putString("DragonOwnerName", this.getDragonOwnerName());
+            output.putString("DragonOwnerNameUUID", ownerId.toString());
+        }
         output.putBoolean("FireBreathing", this.isBreathingFire());
         output.putBoolean("AttackDecision", this.usingGroundAttack);
         output.putBoolean("Hovering", this.isHovering());
@@ -859,6 +901,9 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
         this.setVariant(input.getStringOr("Variant", ""));
         this.setInSittingPose(input.getBooleanOr("Sleeping", false));
         this.setTame(input.getBooleanOr("TamedDragon", false), true);
+        UUID ownerId = this.getDragonOwnerId();
+        if (ownerId != null && this.getDragonOwnerName().isEmpty() && ownerId.toString().equals(input.getStringOr("DragonOwnerNameUUID", "")))
+            this.entityData.set(OWNER_NAME, input.getStringOr("DragonOwnerName", ""));
         this.setBreathingFire(input.getBooleanOr("FireBreathing", false));
         this.usingGroundAttack = input.getBooleanOr("AttackDecision", false);
         this.setHovering(input.getBooleanOr("Hovering", false));
@@ -1150,6 +1195,11 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
             return InteractionResult.SUCCESS;
         }
         if (!this.isModelDead()) {
+            boolean guest = this.isTame() && !this.isOwnedBy(player);
+            if (guest && (!IafCommonConfig.INSTANCE.dragon.allowOtherPlayerInteractions.getValue()
+                    || stack.getItem() == IafItems.CREATIVE_DRAGON_MEAL.get()
+                    || stack.getItem() == IafItems.SICKLY_DRAGON_MEAL.get()))
+                return InteractionResult.FAIL;
             if (stack.getItem() == IafItems.CREATIVE_DRAGON_MEAL.get()) {
                 this.setTame(true, true);
                 this.tame(player);
@@ -1169,7 +1219,7 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
                 this.setInLove(player);
                 return InteractionResult.SUCCESS;
             }
-            if (this.isOwnedBy(player)) {
+            if (this.isTame()) {
                 if (stack.is(Items.BRUSH) && IafCommonConfig.INSTANCE.dragon.enableBrushDragonScales.getValue() && this.getDragonStage() >= 3 && this.brushedTime < this.getDragonStage() * IafCommonConfig.INSTANCE.dragon.brushTimesMul.getValue()) {
                     if (this.level() instanceof ServerLevel serverWorld) {
                         DragonColor color = DragonColor.getById(this.getVariant());
@@ -1179,6 +1229,34 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
                     this.brushedTime++;
                     return InteractionResult.SUCCESS;
                 }
+                int itemFoodAmount = stack.isEmpty() ? 0 : FoodUtils.getFoodPoints(stack, true, this.dragonType.piscivore());
+                if (itemFoodAmount > 0 && (this.getHunger() < 100 || this.getHealth() < this.getMaxHealth())) {
+                    this.setHunger(this.getHunger() + itemFoodAmount);
+                    this.setHealth(Math.min(this.getMaxHealth(), (int) (this.getHealth() + ((float) itemFoodAmount / 10))));
+                    this.playSound(SoundEvents.GENERIC_EAT.value(), this.getSoundVolume(), this.getVoicePitch());
+                    this.spawnItemCrackParticles(stack.getItem());
+                    if (!player.isCreative())
+                        stack.shrink(1);
+                    return InteractionResult.SUCCESS;
+                }
+                final Item foodItem = stack.getItem();
+                if (foodItem == IafItems.DRAGON_MEAL.get() && (!guest || !this.isAgingDisabled())) {
+                    if (this.getAgeInDays() < IafCommonConfig.INSTANCE.dragon.maxTamedDragonAge.getValue()) {
+                        this.setAgingDisabled(false);
+                        this.growDragon(1);
+                    }
+                    this.setHunger(this.getHunger() + 20);
+                    this.heal(Math.min(this.getHealth(), (int) (this.getMaxHealth() / 2)));
+                    this.playSound(SoundEvents.GENERIC_EAT.value(), this.getSoundVolume(), this.getVoicePitch());
+                    this.spawnItemCrackParticles(foodItem);
+                    this.spawnItemCrackParticles(Items.BONE);
+                    this.spawnItemCrackParticles(Items.BONE_MEAL);
+                    if (!player.isCreative()) stack.shrink(1);
+                    if (this.brushedTime > 0) this.brushedTime--;
+                    return InteractionResult.SUCCESS;
+                }
+                // Guests may care for the dragon, but only its owner may bind or control it.
+                if (guest) return InteractionResult.PASS;
                 if (stack.getItem() == this.dragonType.getCrystalItem() && !SummoningCrystalItem.hasDragon(stack)) {
                     this.setCrystalBound(true);
                     CompoundTag compound = new CompoundTag(), dragonTag = new CompoundTag();
@@ -1216,32 +1294,8 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
                         serverPlayer.openMenu(this);
                     return this.level().isClientSide() ? InteractionResult.SUCCESS : InteractionResult.CONSUME;
                 } else {
-                    int itemFoodAmount = FoodUtils.getFoodPoints(stack, true, this.dragonType.piscivore());
-                    if (itemFoodAmount > 0 && (this.getHunger() < 100 || this.getHealth() < this.getMaxHealth())) {
-                        this.setHunger(this.getHunger() + itemFoodAmount);
-                        this.setHealth(Math.min(this.getMaxHealth(), (int) (this.getHealth() + ((float) itemFoodAmount / 10))));
-                        this.playSound(SoundEvents.GENERIC_EAT.value(), this.getSoundVolume(), this.getVoicePitch());
-                        this.spawnItemCrackParticles(stack.getItem());
-                        if (!player.isCreative())
-                            stack.shrink(1);
-                        return InteractionResult.SUCCESS;
-                    }
                     final Item stackItem = stack.getItem();
-                    if (stackItem == IafItems.DRAGON_MEAL.get()) {
-                        if (this.getAgeInDays() < (this.isTame() ? IafCommonConfig.INSTANCE.dragon.maxTamedDragonAge.getValue() : 128)) {
-                            this.setAgingDisabled(false);
-                            this.growDragon(1);
-                        }
-                        this.setHunger(this.getHunger() + 20);
-                        this.heal(Math.min(this.getHealth(), (int) (this.getMaxHealth() / 2)));
-                        this.playSound(SoundEvents.GENERIC_EAT.value(), this.getSoundVolume(), this.getVoicePitch());
-                        this.spawnItemCrackParticles(stackItem);
-                        this.spawnItemCrackParticles(Items.BONE);
-                        this.spawnItemCrackParticles(Items.BONE_MEAL);
-                        if (!player.isCreative()) stack.shrink(1);
-                        if (this.brushedTime > 0) this.brushedTime--;
-                        return InteractionResult.SUCCESS;
-                    } else if (stackItem == IafItems.SICKLY_DRAGON_MEAL.get() && !this.isAgingDisabled()) {
+                    if (stackItem == IafItems.SICKLY_DRAGON_MEAL.get() && !this.isAgingDisabled()) {
                         this.setHunger(this.getHunger() + 20);
                         this.heal(this.getMaxHealth());
                         this.playSound(SoundEvents.ZOMBIE_VILLAGER_CURE, this.getSoundVolume(), this.getVoicePitch());
@@ -1739,6 +1793,9 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
     @Override
     public void tick() {
         super.tick();
+        // Pick up logins and name changes even when the owner is in another dimension.
+        if ((this.tickCount + this.getId()) % 200 == 0 && this.getDragonOwnerId() != null)
+            this.refreshOwnerName(false);
         // Capture previous animation progress BEFORE they are updated this tick,
         // so the renderer can properly interpolate between frames.
         this.prevModelDeadProgress = this.modelDeadProgress;

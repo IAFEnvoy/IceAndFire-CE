@@ -548,6 +548,7 @@
   "dragon.gender.female": "メス",
   "dragon.hunger": "空腹度:",
   "dragon.owner": "主:",
+  "dragon.owner.unknown": "不明",
   "dragon.untamed": "野生",
   "dragon.armor_head": "頭",
   "dragon.armor_neck": "首",

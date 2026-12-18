@@ -48,7 +48,11 @@ public class DragonScreen extends AbstractContainerScreen<DragonMenu> {
         matrixStack.text(textRenderer, s6, k + this.imageWidth / 2 - textRenderer.width(s6) / 2, l + 102, 0XFFFFFF, false);
         String s4 = I18n.get("dragon.stage") + " " + dragon.getDragonStage() + " " + I18n.get("dragon.days.front") + dragon.getAgeInDays() + " " + I18n.get("dragon.days.back");
         matrixStack.text(textRenderer, s4, k + this.imageWidth / 2 - textRenderer.width(s4) / 2, l + 111, 0XFFFFFF, false);
-        String s7 = dragon.getOwner() != null ? I18n.get("dragon.owner") + dragon.getOwner().getName().getString() : I18n.get("dragon.untamed");
+        var owner = dragon.getOwner();
+        String ownerName = owner != null ? owner.getName().getString() : dragon.getDragonOwnerName();
+        String s7 = dragon.isTame() || dragon.getOwnerReference() != null
+                ? I18n.get("dragon.owner") + (ownerName.isEmpty() ? I18n.get("dragon.owner.unknown") : ownerName)
+                : I18n.get("dragon.untamed");
         matrixStack.text(textRenderer, s7, k + this.imageWidth / 2 - textRenderer.width(s7) / 2, l + 120, 0XFFFFFF, false);
     }
 }
