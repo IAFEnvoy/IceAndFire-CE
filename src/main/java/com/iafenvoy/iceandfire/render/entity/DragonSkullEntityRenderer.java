@@ -38,6 +38,7 @@ import java.util.Map;
 
 public class DragonSkullEntityRenderer extends EntityRenderer<DragonSkullEntity, LegacyEntityRenderState<DragonSkullEntity>> {
     private final Map<DragonType, Pair<Identifier, MemorizeSupplier<ITabulaModelAnimator<? extends DragonBaseEntity>>>> models = new HashMap<>();
+    private final Map<Identifier, TabulaModel<? extends DragonBaseEntity>> tabulaModels = new HashMap<>();
 
     public DragonSkullEntityRenderer(EntityRendererProvider.Context context) {
         super(context);
@@ -45,6 +46,11 @@ public class DragonSkullEntityRenderer extends EntityRenderer<DragonSkullEntity,
         this.models.put(IafDragonTypes.ICE, Pair.of(IafRenderers.ICE_DRAGON, new MemorizeSupplier<>(IceDragonTabulaModelAnimator::new)));
         this.models.put(IafDragonTypes.LIGHTNING, Pair.of(IafRenderers.LIGHTNING_DRAGON, new MemorizeSupplier<>(LightningTabulaDragonAnimator::new)));
         NeoForge.EVENT_BUS.post(new CollectDragonSkullModelEvent(this.models));
+    }
+
+    // Building a tabula model creates every cube of the dragon, so do it once per type instead of once per skull per frame.
+    private TabulaModel<? extends DragonBaseEntity> getTabulaModel(Identifier id) {
+        return this.tabulaModels.computeIfAbsent(id, TabulaModelHandlerHelper::getModel);
     }
 
     private static void setRotationAngles(BasicModelPart cube, float rotX) {
@@ -69,7 +75,7 @@ public class DragonSkullEntityRenderer extends EntityRenderer<DragonSkullEntity,
         DragonSkullEntity entity = state.entity;
         Pair<Identifier, MemorizeSupplier<ITabulaModelAnimator<? extends DragonBaseEntity>>> p = this.models.get(IafRegistries.DRAGON_TYPE.get(IceAndFire.id(entity.getDragonType())).map(Holder.Reference::value).orElse(IafDragonTypes.FIRE));
         if (p == null) return;
-        TabulaModel<? extends DragonBaseEntity> model = TabulaModelHandlerHelper.getModel(p.getFirst());
+        TabulaModel<? extends DragonBaseEntity> model = this.getTabulaModel(p.getFirst());
         if (model == null) return;
         matrixStackIn.pushPose();
         matrixStackIn.mulPose(Axis.XP.rotationDegrees(-180.0F));
