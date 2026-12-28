@@ -597,6 +597,27 @@ public class RegressionTests implements FabricGameTest {
     }
 
     @GameTest(templateName = EMPTY_STRUCTURE)
+    public void flockTargetSurvivesSameTickCleanup(TestContext c) {
+        var leader = c.spawnMob(IafEntities.STYMPHALIAN_BIRD.get(), POS);
+        var flock = StymphalianBirdFlock.createFlock(leader);
+        leader.flock = flock;
+        var follower = c.spawnMob(IafEntities.STYMPHALIAN_BIRD.get(), POS.east());
+        var dying = c.spawnMob(IafEntities.STYMPHALIAN_BIRD.get(), POS.west());
+        follower.flock = dying.flock = flock;
+        flock.addToFlock(follower);
+        flock.addToFlock(dying);
+        flock.update();
+        dying.setHealth(0);
+        var newcomer = c.spawnMob(IafEntities.STYMPHALIAN_BIRD.get(), POS.south());
+        newcomer.flock = flock;
+        flock.addToFlock(newcomer);
+        newcomer.airTarget = null;
+        flock.setTarget(leader.getBlockPos());
+        c.assertTrue(newcomer.airTarget != null && flock.getLeader() == leader, "Flock lost a live follower during cleanup");
+        c.complete();
+    }
+
+    @GameTest(templateName = EMPTY_STRUCTURE)
     public void flockReelectsLiveLeader(TestContext c) {
         EntityStymphalianBird first = c.spawnMob(IafEntities.STYMPHALIAN_BIRD.get(), POS);
         EntityStymphalianBird second = c.spawnMob(IafEntities.STYMPHALIAN_BIRD.get(), POS.east());
