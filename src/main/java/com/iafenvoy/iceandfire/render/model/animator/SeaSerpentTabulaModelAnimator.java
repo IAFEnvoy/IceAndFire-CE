@@ -7,13 +7,16 @@ import com.iafenvoy.uranus.client.model.ITabulaModelAnimator;
 import com.iafenvoy.uranus.client.model.TabulaModel;
 import com.iafenvoy.uranus.client.model.util.TabulaModelHandlerHelper;
 import net.minecraft.client.Minecraft;
-import net.minecraft.resources.ResourceLocation;
+
+import java.util.EnumMap;
 
 public class SeaSerpentTabulaModelAnimator extends IceAndFireTabulaModelAnimator<SeaSerpentEntity> implements ITabulaModelAnimator<SeaSerpentEntity> {
+    private final EnumMap<SeaSerpentAnimations, TabulaModel<SeaSerpentEntity>> poses = new EnumMap<>(SeaSerpentAnimations.class);
     public final SeaSerpentAnimations[] swimPose = {SeaSerpentAnimations.SWIM1, SeaSerpentAnimations.SWIM3, SeaSerpentAnimations.SWIM4, SeaSerpentAnimations.SWIM6};
 
     public SeaSerpentTabulaModelAnimator() {
-        super(resolve(SeaSerpentAnimations.T_POSE.getModelId()));
+        super(TabulaModelHandlerHelper.getModel(SeaSerpentAnimations.T_POSE.getModelId()));
+        this.poses.put(SeaSerpentAnimations.T_POSE, this.baseModel);
     }
 
     @Override
@@ -25,19 +28,25 @@ public class SeaSerpentTabulaModelAnimator extends IceAndFireTabulaModelAnimator
         int currentIndex = entity.swimCycle / 10;
         int prevIndex = currentIndex - 1;
         if (prevIndex < 0) prevIndex = 3;
-        TabulaModel<SeaSerpentEntity> prevPosition = resolve(this.swimPose[prevIndex].getModelId());
-        TabulaModel<SeaSerpentEntity> currentPosition = resolve(this.swimPose[currentIndex].getModelId());
+        TabulaModel<SeaSerpentEntity> prevPosition = this.resolve(this.swimPose[prevIndex]);
+        TabulaModel<SeaSerpentEntity> currentPosition = this.resolve(this.swimPose[currentIndex]);
         if (prevPosition == null || currentPosition == null) return;
         float partialTicks = Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(false);
         float delta = ((entity.swimCycle) / 10.0F) % 1.0F + (partialTicks / 10.0F);
 
+        TabulaModel<SeaSerpentEntity> jumping = entity.jumpProgress > 0 ? this.resolve(SeaSerpentAnimations.JUMPING2) : null;
+        TabulaModel<SeaSerpentEntity> preparing = entity.wantJumpProgress > 0 ? this.resolve(SeaSerpentAnimations.JUMPING1) : null;
         for (AdvancedModelBox cube : model.getCubes().values()) {
-            if (entity.jumpProgress > 0.0F)
-                if (!this.isRotationEqual(cube, resolve(SeaSerpentAnimations.JUMPING2.getModelId()).getCube(cube.boxName)))
-                    this.transitionTo(cube, resolve(SeaSerpentAnimations.JUMPING2.getModelId()).getCube(cube.boxName), entity.jumpProgress, 5, false);
-            if (entity.wantJumpProgress > 0.0F)
-                if (!this.isRotationEqual(cube, resolve(SeaSerpentAnimations.JUMPING1.getModelId()).getCube(cube.boxName)))
-                    this.transitionTo(cube, resolve(SeaSerpentAnimations.JUMPING1.getModelId()).getCube(cube.boxName), entity.wantJumpProgress, 10, false);
+            if (jumping != null) {
+                AdvancedModelBox target = jumping.getCube(cube.boxName);
+                if (target != null && !this.isRotationEqual(cube, target))
+                    this.transitionTo(cube, target, entity.jumpProgress, 5, false);
+            }
+            if (preparing != null) {
+                AdvancedModelBox target = preparing.getCube(cube.boxName);
+                if (target != null && !this.isRotationEqual(cube, target))
+                    this.transitionTo(cube, target, entity.wantJumpProgress, 10, false);
+            }
             AdvancedModelBox prevPositionCube = prevPosition.getCube(cube.boxName);
             AdvancedModelBox currPositionCube = currentPosition.getCube(cube.boxName);
             float prevX = prevPositionCube.rotateAngleX;
@@ -95,29 +104,29 @@ public class SeaSerpentTabulaModelAnimator extends IceAndFireTabulaModelAnimator
         }
         if (model.animator.setAnimation(SeaSerpentEntity.ANIMATION_BITE)) {
             model.animator.startKeyframe(5);
-            this.moveToPose(model, resolve(SeaSerpentAnimations.BITE1.getModelId()));
+            this.moveToPose(model, this.resolve(SeaSerpentAnimations.BITE1));
             model.animator.endKeyframe();
             model.animator.startKeyframe(5);
-            this.moveToPose(model, resolve(SeaSerpentAnimations.BITE2.getModelId()));
+            this.moveToPose(model, this.resolve(SeaSerpentAnimations.BITE2));
             model.animator.endKeyframe();
             model.animator.setStaticKeyframe(2);
             model.animator.resetKeyframe(3);
         }
         if (model.animator.setAnimation(SeaSerpentEntity.ANIMATION_ROAR)) {
             model.animator.startKeyframe(10);
-            this.moveToPose(model, resolve(SeaSerpentAnimations.ROAR1.getModelId()));
+            this.moveToPose(model, this.resolve(SeaSerpentAnimations.ROAR1));
             model.animator.endKeyframe();
             model.animator.startKeyframe(10);
-            this.moveToPose(model, resolve(SeaSerpentAnimations.ROAR2.getModelId()));
+            this.moveToPose(model, this.resolve(SeaSerpentAnimations.ROAR2));
             model.animator.endKeyframe();
             model.animator.startKeyframe(10);
-            this.moveToPose(model, resolve(SeaSerpentAnimations.ROAR3.getModelId()));
+            this.moveToPose(model, this.resolve(SeaSerpentAnimations.ROAR3));
             model.animator.endKeyframe();
             model.animator.resetKeyframe(10);
         }
     }
 
-    private static TabulaModel<SeaSerpentEntity> resolve(ResourceLocation id) {
-        return TabulaModelHandlerHelper.getModel(id);
+    private TabulaModel<SeaSerpentEntity> resolve(SeaSerpentAnimations pose) {
+        return this.poses.computeIfAbsent(pose, key -> TabulaModelHandlerHelper.getModel(key.getModelId()));
     }
 }

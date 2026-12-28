@@ -9,17 +9,11 @@ import com.iafenvoy.iceandfire.event.CollectDragonSkullModelEvent;
 import com.iafenvoy.iceandfire.registry.IafDragonTypes;
 import com.iafenvoy.iceandfire.registry.IafRegistries;
 import com.iafenvoy.iceandfire.registry.IafRenderers;
-import com.iafenvoy.iceandfire.render.model.animator.FireDragonTabulaModelAnimator;
-import com.iafenvoy.iceandfire.render.model.animator.IceDragonTabulaModelAnimator;
-import com.iafenvoy.iceandfire.render.model.animator.LightningTabulaDragonAnimator;
-import com.iafenvoy.uranus.client.model.ITabulaModelAnimator;
 import com.iafenvoy.uranus.client.model.TabulaModel;
 import com.iafenvoy.uranus.client.model.basic.BasicModelPart;
 import com.iafenvoy.uranus.client.model.util.TabulaModelHandlerHelper;
-import com.iafenvoy.uranus.util.function.MemorizeSupplier;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.datafixers.util.Pair;
 import com.mojang.math.Axis;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -34,14 +28,19 @@ import java.util.HashMap;
 import java.util.Map;
 
 public class DragonSkullEntityRenderer extends EntityRenderer<DragonSkullEntity> {
-    private final Map<DragonType, Pair<ResourceLocation, MemorizeSupplier<ITabulaModelAnimator<? extends DragonBaseEntity>>>> models = new HashMap<>();
+    private final Map<DragonType, ResourceLocation> modelIds = new HashMap<>();
+    private final Map<ResourceLocation, TabulaModel<? extends DragonBaseEntity>> models = new HashMap<>();
 
     public DragonSkullEntityRenderer(EntityRendererProvider.Context context) {
         super(context);
-        this.models.put(IafDragonTypes.FIRE, Pair.of(IafRenderers.FIRE_DRAGON, new MemorizeSupplier<>(FireDragonTabulaModelAnimator::new)));
-        this.models.put(IafDragonTypes.ICE, Pair.of(IafRenderers.ICE_DRAGON, new MemorizeSupplier<>(IceDragonTabulaModelAnimator::new)));
-        this.models.put(IafDragonTypes.LIGHTNING, Pair.of(IafRenderers.LIGHTNING_DRAGON, new MemorizeSupplier<>(LightningTabulaDragonAnimator::new)));
-        NeoForge.EVENT_BUS.post(new CollectDragonSkullModelEvent(this.models));
+        this.modelIds.put(IafDragonTypes.FIRE, IafRenderers.FIRE_DRAGON);
+        this.modelIds.put(IafDragonTypes.ICE, IafRenderers.ICE_DRAGON);
+        this.modelIds.put(IafDragonTypes.LIGHTNING, IafRenderers.LIGHTNING_DRAGON);
+        NeoForge.EVENT_BUS.post(new CollectDragonSkullModelEvent(this.modelIds::put));
+    }
+
+    private TabulaModel<? extends DragonBaseEntity> getTabulaModel(ResourceLocation id) {
+        return this.models.computeIfAbsent(id, TabulaModelHandlerHelper::getModel);
     }
 
     private static void setRotationAngles(BasicModelPart cube, float rotX) {
@@ -52,9 +51,9 @@ public class DragonSkullEntityRenderer extends EntityRenderer<DragonSkullEntity>
 
     @Override
     public void render(DragonSkullEntity entity, float entityYaw, float partialTicks, @NotNull PoseStack matrixStackIn, @NotNull MultiBufferSource bufferIn, int packedLightIn) {
-        Pair<ResourceLocation, MemorizeSupplier<ITabulaModelAnimator<? extends DragonBaseEntity>>> p = this.models.get(IafRegistries.DRAGON_TYPE.get(IceAndFire.id(entity.getDragonType())));
-        if (p == null) return;
-        TabulaModel<? extends DragonBaseEntity> model = TabulaModelHandlerHelper.getModel(p.getFirst());
+        ResourceLocation id = this.modelIds.get(IafRegistries.DRAGON_TYPE.get(IceAndFire.id(entity.getDragonType())));
+        if (id == null) return;
+        TabulaModel<? extends DragonBaseEntity> model = this.getTabulaModel(id);
         if (model == null) return;
         VertexConsumer consumer = bufferIn.getBuffer(RenderType.entityTranslucent(this.getTextureLocation(entity)));
         matrixStackIn.pushPose();
