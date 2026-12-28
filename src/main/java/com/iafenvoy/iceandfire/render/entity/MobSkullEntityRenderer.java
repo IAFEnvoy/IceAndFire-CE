@@ -7,7 +7,6 @@ import com.iafenvoy.iceandfire.entity.MobSkullEntity;
 import com.iafenvoy.iceandfire.entity.SeaSerpentEntity;
 import com.iafenvoy.iceandfire.registry.IafRenderers;
 import com.iafenvoy.iceandfire.render.model.*;
-import com.iafenvoy.iceandfire.render.model.animator.SeaSerpentTabulaModelAnimator;
 import com.iafenvoy.uranus.client.model.TabulaModel;
 import com.iafenvoy.uranus.client.model.basic.BasicModelPart;
 import com.iafenvoy.uranus.client.model.util.TabulaModelHandlerHelper;
@@ -55,7 +54,7 @@ public class MobSkullEntityRenderer extends EntityRenderer<MobSkullEntity, Legac
 
     private TabulaModel<SeaSerpentEntity> getSeaSerpentModel() {
         if (this.seaSerpentModel == null)
-            this.seaSerpentModel = TabulaModelHandlerHelper.getModel(IafRenderers.SEA_SERPENT, SeaSerpentTabulaModelAnimator::new);
+            this.seaSerpentModel = TabulaModelHandlerHelper.getModel(IafRenderers.SEA_SERPENT);
         return this.seaSerpentModel;
     }
 

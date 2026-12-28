@@ -2,6 +2,15 @@ package com.iafenvoy.iceandfire.regression;
 
 import com.iafenvoy.iceandfire.render.entity.LegacyMobRenderer.ModelPose;
 import com.iafenvoy.iceandfire.render.model.*;
+import com.iafenvoy.iceandfire.registry.IafEntities;
+import com.iafenvoy.iceandfire.registry.IafRenderers;
+import com.iafenvoy.iceandfire.render.entity.DragonSkullEntityRenderer;
+import com.iafenvoy.iceandfire.render.model.animator.FireDragonTabulaModelAnimator;
+import com.iafenvoy.iceandfire.render.model.animator.SeaSerpentTabulaModelAnimator;
+import com.iafenvoy.iceandfire.render.model.util.DragonPoses;
+import com.iafenvoy.iceandfire.render.model.util.SeaSerpentAnimations;
+import com.iafenvoy.uranus.client.model.TabulaModel;
+import net.minecraft.world.entity.EntitySpawnReason;
 import com.iafenvoy.uranus.client.model.AdvancedEntityModel;
 import com.iafenvoy.uranus.client.model.AdvancedModelBox;
 import com.iafenvoy.uranus.client.model.util.HideableModelRenderer;
@@ -34,6 +43,9 @@ public final class ClientRegressionTests {
     private static boolean finished;
     private static boolean opening;
     private static int worldTicks;
+    private static java.util.concurrent.CompletableFuture<?> reload;
+    private static Object previousSkull;
+    private static Object previousDragon;
 
     @SubscribeEvent
     public static void tick(ClientTickEvent.Post event) throws Exception {
@@ -59,9 +71,18 @@ public final class ClientRegressionTests {
             return;
         }
         if (client.level == null || client.player == null || ++worldTicks < 20) return;
+        if (reload == null) {
+            previousSkull = skullModel(client, IafRenderers.FIRE_DRAGON);
+            previousDragon = dragonModel(client);
+            reload = client.reloadResourcePacks();
+            return;
+        }
+        if (!reload.isDone()) return;
+        reload.join();
         finished = true;
         List<String> passed = new ArrayList<>();
         try {
+            tabulaCaches(client, passed);
             DreadKnightModel knight = new DreadKnightModel(0);
             deferredPose("knight_nested_cloak", knight, knight.cloak, passed);
             deferredPose("egg", new DragonEggModel(), null, passed);
@@ -78,6 +99,53 @@ public final class ClientRegressionTests {
                     "{\"failed\":1,\"completed\":" + passed.size() + "}");
             throw new AssertionError("Client regression failed after " + passed, failure);
         }
+    }
+
+    private static Object dragonModel(Minecraft client) {
+        var dragon = IafEntities.FIRE_DRAGON.get().create(client.level, EntitySpawnReason.COMMAND);
+        var renderer = client.getEntityRenderDispatcher().getRenderer(dragon);
+        return ((com.iafenvoy.iceandfire.render.entity.LegacyMobRenderer<?, ?>) renderer).getLegacyModel();
+    }
+
+    private static TabulaModel<?> skullModel(Minecraft client, Identifier id) throws Exception {
+        var skull = IafEntities.DRAGON_SKULL.get().create(client.level, EntitySpawnReason.COMMAND);
+        var renderer = client.getEntityRenderDispatcher().getRenderer(skull);
+        var lookup = DragonSkullEntityRenderer.class.getDeclaredMethod("getTabulaModel", Identifier.class);
+        lookup.setAccessible(true);
+        return (TabulaModel<?>) lookup.invoke(renderer, id);
+    }
+
+    private static void tabulaCaches(Minecraft client, List<String> passed) throws Exception {
+        var fire = skullModel(client, IafRenderers.FIRE_DRAGON);
+        var ice = skullModel(client, IafRenderers.ICE_DRAGON);
+        var dragon = dragonModel(client);
+        if (previousSkull == null || previousDragon == null || fire == previousSkull || dragon == previousDragon
+                || dragon == null || dragon != dragonModel(client) || dragon == fire)
+            throw new AssertionError("Unexpected model lifetime across resource reload");
+        passed.add("tabula_reload");
+        if (fire == null || ice == null || fire != skullModel(client, IafRenderers.FIRE_DRAGON) || fire == ice)
+            throw new AssertionError("Skull model cache must be keyed by model ID");
+        deferredPose("dragon_skull", fire, fire.getCube("Head"), passed);
+
+        class DragonProbe extends FireDragonTabulaModelAnimator {
+            boolean reusesBase() {
+                return this.baseModel != null && this.getModel(DragonPoses.GROUND_POSE) == this.baseModel;
+            }
+        }
+        if (!new DragonProbe().reusesBase()) throw new AssertionError("Duplicate dragon base pose");
+        passed.add("dragon_base_pose");
+
+        var resolve = SeaSerpentTabulaModelAnimator.class.getDeclaredMethod("resolve", SeaSerpentAnimations.class);
+        resolve.setAccessible(true);
+        var first = new SeaSerpentTabulaModelAnimator();
+        var second = new SeaSerpentTabulaModelAnimator();
+        for (var pose : List.of(SeaSerpentAnimations.SWIM1, SeaSerpentAnimations.JUMPING2,
+                SeaSerpentAnimations.BITE1, SeaSerpentAnimations.ROAR1)) {
+            var model = resolve.invoke(first, pose);
+            if (model == null || model != resolve.invoke(first, pose) || model == resolve.invoke(second, pose))
+                throw new AssertionError("Unexpected serpent pose lifetime: " + pose);
+        }
+        passed.add("serpent_pose_cache");
     }
 
     private static void deferredPose(String name, AdvancedEntityModel<?> model, AdvancedModelBox nested, List<String> passed) {

@@ -14,12 +14,11 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 
-import java.util.LinkedHashMap;
+import java.util.EnumMap;
 import java.util.Map;
 
 public abstract class DragonTabulaModelAnimator<T extends DragonBaseEntity> extends IceAndFireTabulaModelAnimator<T> implements ITabulaModelAnimator<T> {
-    //FIXME::Will not reload
-    private final Map<DragonPoses, TabulaModel<T>> modelCache = new LinkedHashMap<>();
+    private final Map<DragonPoses, TabulaModel<T>> modelCache = new EnumMap<>(DragonPoses.class);
     protected final IEnumDragonModelTypes modelType;
     protected TabulaModel<T>[] walkPoses;
     protected TabulaModel<T>[] flyPoses;
@@ -35,6 +34,7 @@ public abstract class DragonTabulaModelAnimator<T extends DragonBaseEntity> exte
     public DragonTabulaModelAnimator(IEnumDragonPoses pose, IEnumDragonModelTypes modelType) {
         super(TabulaModelHandlerHelper.getModel(buildId(pose, modelType)));
         this.modelType = modelType;
+        if (pose instanceof DragonPoses basePose) this.modelCache.put(basePose, this.baseModel);
     }
 
     public static Identifier buildId(IEnumDragonPoses pose, IEnumDragonModelTypes modelType) {

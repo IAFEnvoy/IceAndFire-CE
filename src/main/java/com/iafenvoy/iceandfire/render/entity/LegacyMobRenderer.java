@@ -36,12 +36,13 @@ public abstract class LegacyMobRenderer<T extends Mob, M extends AdvancedEntityM
 
     protected LegacyMobRenderer(EntityRendererProvider.Context context, M model, float shadowRadius) {
         this(context, () -> model, shadowRadius);
+        this.model = model;
     }
 
     protected LegacyMobRenderer(EntityRendererProvider.Context context, Supplier<? extends M> modelSupplier, float shadowRadius) {
         super(context);
         this.modelSupplier = modelSupplier;
-        this.model = modelSupplier.get();
+        // During reload Uranus may still expose the previous resource pack here.
         this.modelInitialized = false;
         this.shadowRadius = shadowRadius;
     }
