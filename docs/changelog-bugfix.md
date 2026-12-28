@@ -1,34 +1,13 @@
-# Ice and Fire Community Edition 2.2.3 — Minecraft 1.21.1
+# Ice and Fire Community Edition 2.2.4 — Minecraft 1.21.1
 
-Changes since 2.2.2 (November 24, 2026). Loader: NeoForge.
+Changes since 2.2.3 for NeoForge.
 
-## Dragon riding
+## Bug fixes
 
-- Forward and backward flight now follows the rider's viewing angle by default. Servers can disable happyGhastControl to restore horizontal movement.
-- Hold F7 and scroll to zoom the riding camera. The action bar hint appears only while the key is held.
-- You can now hold W and Space together to take off.
-- Holding X to descend now checks the full area under the dragon so it can switch back to walking on uneven ground.
-- Walking dragons no longer start or continue roaring while ridden.
-- Dragon bodies turn more smoothly. Tail segments follow the turn gradually, with the direction corrected.
-- Corrected the size of the shadow beneath dragons.
+- Fixed a crash when Stymphalian birds chose flight targets while flock membership changed in the same tick (#314).
+- Fixed a server-side leak after killing a dragon or fully harvesting its corpse. Removed dragon parts no longer stay in the world registry or slow down entity queries (#313).
 
-## Multiplayer
+## Rendering performance
 
-- Dragon screens retain the last known owner's name when the owner is offline, far away or in another dimension. The name is saved with the dragon and refreshed when the owner returns.
-- Enable `allowOtherPlayerInteractions` to let other players feed and care for owned dragons. It defaults to off. Binding and control remain exclusive to the owner.
-
-## Dragonseeker
-
-- Reworked detection to match Dragonseeker 1.2.1. The three craftable tiers now give sound cues instead of chat messages. Distance to the nearest eligible loaded dragon affects the chance and volume of a successful ping.
-- Basic, Epic and Legendary seekers have 128, 256 and 512 durability respectively. Each use costs one point, even on a miss. The Godly seeker retains coordinate readouts and never wears out.
-- Each tier has separate settings for range, ping chance, volume, pitch and whether to detect tamed dragons or corpses.
-- Craft a Legendary Dragonseeker with a dragon skull above two matching fire, ice or lightning dragonsteel ingots.
-- Updated tooltips and translations for the new controls and seeker settings.
-
-## Other fixes
-
-- Dragons now break only blocks obstructing their movement ([#305](https://github.com/IAFEnvoy/IceAndFire-CE/issues/305)).
-- Added missing translations for Soft Block Griefing.
-- Lightning dragonsteel armor can now be repaired with lightning dragonsteel ingots.
-- Dragon bows now use vanilla enchantment handling, so Power applies once. Dragon arrows retain their assigned damage instead of resetting it to 10.
-- Added dragon, Stymphalian, amphithere, hydra and sea serpent arrows to the vanilla `minecraft:arrows` entity type tag.
+- Dragon skulls now reuse their models across frames, reducing rendering work when several skulls are on display (#312).
+- Sea serpents now reuse animation poses during swimming, jumping, biting and roaring. Dragons also reuse their base pose.
