@@ -611,8 +611,9 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
 
     @Override
     public void remove(@NotNull RemovalReason reason) {
-        this.removeParts();
+        // NeoForge needs the part IDs during the synchronous onTrackingEnd callback.
         super.remove(reason);
+        this.removeParts();
     }
 
     @Override

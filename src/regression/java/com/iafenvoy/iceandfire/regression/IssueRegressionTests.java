@@ -709,6 +709,45 @@ public final class IssueRegressionTests {
     }
 
     @GameTest(template = "regression_empty")
+    public static void flockTargetSurvivesSameTickCleanup(GameTestHelper helper) {
+        var leader = helper.spawnWithNoFreeWill(IafEntities.STYMPHALIAN_BIRD.get(), POS);
+        var flock = StymphalianBirdFlock.createFlock(leader);
+        leader.flock = flock;
+        var follower = helper.spawnWithNoFreeWill(IafEntities.STYMPHALIAN_BIRD.get(), POS.east());
+        var dying = helper.spawnWithNoFreeWill(IafEntities.STYMPHALIAN_BIRD.get(), POS.west());
+        follower.flock = dying.flock = flock;
+        flock.addToFlock(follower);
+        flock.addToFlock(dying);
+        flock.update();
+        dying.setHealth(0);
+        var newcomer = helper.spawnWithNoFreeWill(IafEntities.STYMPHALIAN_BIRD.get(), POS.south());
+        newcomer.flock = flock;
+        flock.addToFlock(newcomer);
+        newcomer.airTarget = null;
+        flock.setTarget(leader.blockPosition());
+        helper.assertTrue(newcomer.airTarget != null && flock.getLeader() == leader, "Flock lost a live follower during cleanup");
+        helper.succeed();
+    }
+
+    @GameTest(template = "regression_empty")
+    public static void dragonRemovalUnregistersAllParts(GameTestHelper helper) {
+        var registry = helper.getLevel().getPartEntities();
+        for (var type : java.util.List.of(IafEntities.FIRE_DRAGON.get(), IafEntities.ICE_DRAGON.get(), IafEntities.LIGHTNING_DRAGON.get())) {
+            for (boolean kill : new boolean[]{true, false}) {
+                DragonBaseEntity dragon = (DragonBaseEntity) helper.spawnWithNoFreeWill(type, POS);
+                var parts = dragon.getParts();
+                helper.assertTrue(parts.length == 10 && java.util.Arrays.stream(parts).allMatch(registry::contains),
+                        "Dragon must be tracked before removal");
+                if (kill) dragon.kill();
+                else dragon.discard();
+                helper.assertTrue(java.util.Arrays.stream(parts).noneMatch(registry::contains),
+                        "Removed dragon still has registered parts");
+            }
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "regression_empty")
     public static void flockElectsALiveLeaderAfterRemoval(GameTestHelper helper) {
         StymphalianBirdEntity first = helper.spawnWithNoFreeWill(IafEntities.STYMPHALIAN_BIRD.get(), POS);
         StymphalianBirdEntity second = helper.spawnWithNoFreeWill(IafEntities.STYMPHALIAN_BIRD.get(), POS.above());

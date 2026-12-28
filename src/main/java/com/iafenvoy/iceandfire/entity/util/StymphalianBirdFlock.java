@@ -89,8 +89,10 @@ public class StymphalianBirdFlock {
 
 
     public void setTarget(BlockPos target) {
+        // Resolve pending membership changes before followers query getLeader() during targeting.
+        this.update();
         this.leaderTarget = target;
-        for (StymphalianBirdEntity bird : this.members)
+        for (StymphalianBirdEntity bird : List.copyOf(this.members))
             if (!this.isLeader(bird))
                 bird.airTarget = StymphalianBirdAIAirTargetGoal.getNearbyAirTarget(bird);
     }
