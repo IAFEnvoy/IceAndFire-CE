@@ -35,6 +35,8 @@ import com.iafenvoy.uranus.object.entity.pathfinding.raycoms.PathingStuckHandler
 import com.iafenvoy.uranus.object.entity.pathfinding.raycoms.pathjobs.ICustomSizeNavigator;
 import com.iafenvoy.uranus.object.item.FoodUtils;
 import com.iafenvoy.uranus.util.RandomHelper;
+import com.mojang.datafixers.util.Either;
+import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import net.minecraft.core.BlockPos;
@@ -116,6 +118,7 @@ import java.util.Random;
 import java.util.UUID;
 
 public abstract class DragonBaseEntity extends TamableAnimal implements MenuProvider, IPassabilityNavigator, ISyncMount, IFlyingMount, IMultipartEntity, IAnimatedEntity, IDragonFlute, IDeadMob, IVillagerFear, IAnimalFear, IHasCustomizableAttributes, ICustomSizeNavigator, ICustomMoveController, IFlightStamina {
+    private static final Codec<Either<String, Integer>> VARIANT_CODEC = Codec.either(Codec.STRING, Codec.INT);
     public static final int FLIGHT_CHANCE_PER_TICK = 1500;
     private static final Identifier ARMOR_MODIFIER = Identifier.fromNamespaceAndPath(IceAndFire.MOD_ID, "armor_modifier");
     private static final EntityDataAccessor<Integer> HUNGER = SynchedEntityData.defineId(DragonBaseEntity.class, EntityDataSerializers.INT);
@@ -900,10 +903,11 @@ public abstract class DragonBaseEntity extends TamableAnimal implements MenuProv
         this.setGender(input.getBooleanOr("Gender", false));
         // Old saves used an index into the species' colors instead of a name.
         List<DragonColor> colors = this.dragonType.colors();
-        int colorIndex = input.getIntOr("Variant", 0);
-        String legacyColor = colorIndex >= 0 && colorIndex < colors.size()
-                ? colors.get(colorIndex).getName() : colors.getFirst().getName();
-        this.setVariant(input.getStringOr("Variant", legacyColor));
+        String defaultColor = colors.getFirst().getName();
+        this.setVariant(input.read("Variant", VARIANT_CODEC)
+                .map(value -> value.map(name -> name, index -> index >= 0 && index < colors.size()
+                        ? colors.get(index).getName() : defaultColor))
+                .orElse(defaultColor));
         this.setInSittingPose(input.getBooleanOr("Sleeping", false));
         this.setTame(input.getBooleanOr("TamedDragon", false), true);
         UUID ownerId = this.getDragonOwnerId();

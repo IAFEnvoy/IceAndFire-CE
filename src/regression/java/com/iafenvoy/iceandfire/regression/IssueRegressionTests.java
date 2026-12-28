@@ -350,6 +350,7 @@ public final class IssueRegressionTests {
         assertSavedDragonVariant(helper, lightning, StringTag.valueOf("red"), "electric");
         assertSavedDragonVariant(helper, lightning, StringTag.valueOf("iceandfire:black"), "black");
         assertSavedDragonVariant(helper, ice, IntTag.valueOf(1), "white");
+        assertSavedDragonVariant(helper, fire, StringTag.valueOf("red"), "red");
         assertSavedDragonVariant(helper, fire, IntTag.valueOf(3), "gray");
         helper.succeed();
     }
@@ -357,7 +358,9 @@ public final class IssueRegressionTests {
     private static void assertSavedDragonVariant(GameTestHelper helper, DragonBaseEntity dragon, Tag variant, String expected) {
         CompoundTag tag = new CompoundTag();
         if (variant != null) tag.put("Variant", variant);
-        dragon.load(TagValueInput.create(ProblemReporter.DISCARDING, helper.getLevel().registryAccess(), tag));
+        var problems = new ProblemReporter.Collector();
+        dragon.load(TagValueInput.create(problems, helper.getLevel().registryAccess(), tag));
+        helper.assertTrue(!problems.getReport().contains("Variant"), problems.getReport());
         helper.assertTrue(dragon.getDragonColor().getName().equals(expected)
                         && (dragon.getVariant().equals(expected) || dragon.getVariant().equals("iceandfire:" + expected)),
                 "Expected color " + expected + " for saved Variant=" + variant + ", got " + dragon.getVariant());
@@ -918,6 +921,26 @@ public final class IssueRegressionTests {
         isFree.setAccessible(true);
         helper.assertTrue(isFree.invoke(evaluator, origin.getX(), origin.getY(), origin.getZ()) == PathType.BLOCKED, "solid voxel inside worm volume was ignored");
         evaluator.done();
+        helper.succeed();
+    }
+
+    public static void flockTargetSurvivesSameTickCleanup(GameTestHelper helper) {
+        var leader = helper.spawnWithNoFreeWill(IafEntities.STYMPHALIAN_BIRD.get(), POS);
+        var flock = StymphalianBirdFlock.createFlock(leader);
+        leader.flock = flock;
+        var follower = helper.spawnWithNoFreeWill(IafEntities.STYMPHALIAN_BIRD.get(), POS.east());
+        var dying = helper.spawnWithNoFreeWill(IafEntities.STYMPHALIAN_BIRD.get(), POS.west());
+        follower.flock = dying.flock = flock;
+        flock.addToFlock(follower);
+        flock.addToFlock(dying);
+        flock.update();
+        dying.setHealth(0);
+        var newcomer = helper.spawnWithNoFreeWill(IafEntities.STYMPHALIAN_BIRD.get(), POS.south());
+        newcomer.flock = flock;
+        flock.addToFlock(newcomer);
+        newcomer.airTarget = null;
+        flock.setTarget(leader.blockPosition());
+        helper.assertTrue(newcomer.airTarget != null && flock.getLeader() == leader, "Flock lost a live follower during cleanup");
         helper.succeed();
     }
 
