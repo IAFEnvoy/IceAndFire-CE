@@ -9,12 +9,11 @@ import com.iafenvoy.uranus.client.model.TabulaModel;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.util.math.MathHelper;
 
-import java.util.LinkedHashMap;
+import java.util.EnumMap;
 import java.util.Map;
 
 public abstract class DragonTabulaModelAnimator extends IceAndFireTabulaModelAnimator<EntityDragonBase> implements ITabulaModelAnimator<EntityDragonBase> {
-    //FIXME::Will not reload
-    private final Map<EnumDragonPoses, TabulaModel<EntityDragonBase>> CACHES = new LinkedHashMap<>();
+    private final Map<EnumDragonPoses, TabulaModel<EntityDragonBase>> CACHES = new EnumMap<>(EnumDragonPoses.class);
     protected TabulaModel<EntityDragonBase>[] walkPoses;
     protected TabulaModel<EntityDragonBase>[] flyPoses;
     protected TabulaModel<EntityDragonBase>[] swimPoses;
@@ -28,6 +27,7 @@ public abstract class DragonTabulaModelAnimator extends IceAndFireTabulaModelAni
 
     public DragonTabulaModelAnimator(TabulaModel<EntityDragonBase> baseModel) {
         super(baseModel);
+        this.CACHES.put(EnumDragonPoses.GROUND_POSE, baseModel);
     }
 
     public void init(TabulaModel<EntityDragonBase> model) {

@@ -40,6 +40,7 @@ public class RenderDragonSkull extends EntityRenderer<EntityDragonSkull> {
         MODELS.put(DragonType.LIGHTNING, Pair.of(IafRenderers.LIGHTNING_DRAGON, new MemorizeSupplier<>(LightningTabulaDragonAnimator::new)));
     }
 
+    private final Map<Identifier, TabulaModel<EntityDragonBase>> models = new HashMap<>();
     public final float[][] growth_stages;
 
     public RenderDragonSkull(EntityRendererFactory.Context context) {
@@ -56,7 +57,8 @@ public class RenderDragonSkull extends EntityRenderer<EntityDragonSkull> {
     @Override
     public void render(EntityDragonSkull entity, float entityYaw, float partialTicks, MatrixStack matrixStackIn, VertexConsumerProvider bufferIn, int packedLightIn) {
         Pair<Identifier, MemorizeSupplier<ITabulaModelAnimator<EntityDragonBase>>> p = MODELS.get(DragonType.getTypeById(entity.getDragonType()));
-        TabulaModel<EntityDragonBase> model = TabulaModelHandlerHelper.getModel(p.getFirst(), p.getSecond());
+        if (p == null) return;
+        TabulaModel<EntityDragonBase> model = this.models.computeIfAbsent(p.getFirst(), TabulaModelHandlerHelper::getModel);
         if (model == null) return;
         VertexConsumer ivertexbuilder = bufferIn.getBuffer(RenderLayer.getEntityTranslucent(this.getTexture(entity)));
         matrixStackIn.push();

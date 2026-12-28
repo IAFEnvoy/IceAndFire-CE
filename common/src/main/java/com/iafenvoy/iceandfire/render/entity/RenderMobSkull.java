@@ -7,7 +7,6 @@ import com.iafenvoy.iceandfire.entity.EntityMobSkull;
 import com.iafenvoy.iceandfire.entity.EntitySeaSerpent;
 import com.iafenvoy.iceandfire.registry.IafRenderers;
 import com.iafenvoy.iceandfire.render.model.*;
-import com.iafenvoy.iceandfire.render.model.animator.SeaSerpentTabulaModelAnimator;
 import com.iafenvoy.uranus.client.model.TabulaModel;
 import com.iafenvoy.uranus.client.model.basic.BasicModelPart;
 import com.iafenvoy.uranus.client.model.util.TabulaModelHandlerHelper;
@@ -33,7 +32,7 @@ public class RenderMobSkull extends EntityRenderer<EntityMobSkull> {
     private final ModelTroll trollModel;
     private final ModelAmphithere amphithereModel;
     private final ModelHydraHead hydraModel;
-    private final TabulaModel<EntitySeaSerpent> seaSerpentModel;
+    private TabulaModel<EntitySeaSerpent> seaSerpentModel;
 
     public RenderMobSkull(EntityRendererFactory.Context context) {
         super(context);
@@ -43,7 +42,6 @@ public class RenderMobSkull extends EntityRenderer<EntityMobSkull> {
         this.stymphalianBirdModel = new ModelStymphalianBird();
         this.trollModel = new ModelTroll();
         this.amphithereModel = new ModelAmphithere();
-        this.seaSerpentModel = TabulaModelHandlerHelper.getModel(IafRenderers.SEA_SERPENT, SeaSerpentTabulaModelAnimator::new);
         this.hydraModel = new ModelHydraHead(0);
     }
 
@@ -113,6 +111,9 @@ public class RenderMobSkull extends EntityRenderer<EntityMobSkull> {
             case SEASERPENT -> {
                 matrixStackIn.translate(0, -0.35F, 0.8F);
                 matrixStackIn.scale(2.5F, 2.5F, 2.5F);
+                if (this.seaSerpentModel == null)
+                    this.seaSerpentModel = TabulaModelHandlerHelper.getModel(IafRenderers.SEA_SERPENT);
+                if (this.seaSerpentModel == null) break;
                 this.seaSerpentModel.resetToDefaultPose();
                 setRotationAngles(this.seaSerpentModel.getCube("Head"), onWall ? (float) Math.toRadians(50F) : 0F);
                 this.seaSerpentModel.getCube("Head").render(matrixStackIn, ivertexbuilder, packedLightIn, OverlayTexture.DEFAULT_UV, 1.0F, 1.0F, 1.0F, 1.0F);
